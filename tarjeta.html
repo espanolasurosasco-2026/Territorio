@@ -65,6 +65,7 @@ th{background:var(--or);color:#fff;font-size:13px;font-weight:700;text-align:lef
 td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:middle}
 th.c,td.c{text-align:center;width:72px}
 td.dir{font-weight:700}
+td.nt{font-size:13px;color:var(--mut)}
 .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
 .tag.confirmado{background:var(--okb);color:var(--ok)}
 .tag.no_confirmado{background:var(--wab);color:var(--wa)}
@@ -106,9 +107,10 @@ nav svg{width:26px;height:26px}
   tbody tr:first-child{border-top:0}
   td{padding:0;border:0}
   td.dir{grid-column:1;grid-row:1}
-  td.st{grid-column:1;grid-row:2}
-  td.c{grid-column:2;grid-row:1/3;width:auto;align-self:center}
-  td.ob{grid-column:1/3;grid-row:3}
+  td.nt{grid-column:1;grid-row:2}td.nt:empty{display:none}
+  td.st{grid-column:1;grid-row:3}
+  td.c{grid-column:2;grid-row:1/4;width:auto;align-self:center}
+  td.ob{grid-column:1/3;grid-row:4}
   .chk{width:34px;height:34px}
 }
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
@@ -174,7 +176,7 @@ nav svg{width:26px;height:26px}
   const D = {
     tarjeta: { numero: '01', nombre: 'Estándar', mapa: 'https://www.google.com/maps/d/' },
     dirs: [
-      { id: 1, direccion: 'Rua Ejemplo, 100', status: 'confirmado' },
+      { id: 1, direccion: 'Rua Ejemplo, 100', nota: 'Casa de arriba, portón gris', status: 'confirmado' },
       { id: 2, direccion: 'Rua Ejemplo, 215 (casa 2)', status: 'no_confirmado' },
       { id: 3, direccion: 'Av. Ejemplo, 48', status: 'confirmado' }
     ],
@@ -254,6 +256,7 @@ nav svg{width:26px;height:26px}
   const filas = (rows, editable) => rows.map((d, i) => `
     <tr class="${d.vigente === false ? 'off' : ''} ${d.hecho ? 'done' : ''}">
       <td class="dir">${esc(d.direccion)}</td>
+      <td class="nt">${esc(d.nota)}</td>
       <td class="st">${d.status ? `<span class="tag ${esc(d.status)}">${tagTxt[d.status] || ''}</span>` : (d.vigente === false ? '<span class="tag">Ya no está</span>' : '')}</td>
       <td class="c"><input type="checkbox" class="chk" data-i="${i}" aria-label="Hecho: ${esc(d.direccion)}" ${d.hecho ? 'checked' : ''} ${editable && d.vigente !== false ? '' : 'disabled'}></td>
       <td class="ob">${editable && d.vigente !== false
@@ -262,8 +265,8 @@ nav svg{width:26px;height:26px}
     </tr>`).join('');
 
   const tabla = (rows, editable) => `<div class="card"><table>
-      <thead><tr><th>Dirección</th><th>Status</th><th class="c">Hecho</th><th>Observación</th></tr></thead>
-      <tbody>${filas(rows, editable) || '<tr><td colspan="4">Esta tarjeta no tiene direcciones.</td></tr>'}</tbody></table></div>`;
+      <thead><tr><th>Dirección</th><th>Nota</th><th>Status</th><th class="c">Hecho</th><th>Observación</th></tr></thead>
+      <tbody>${filas(rows, editable) || '<tr><td colspan="5">Esta tarjeta no tiene direcciones.</td></tr>'}</tbody></table></div>`;
 
   const enlazar = (rows, onChange) => {
     main.querySelectorAll('.chk').forEach(c => c.addEventListener('change', () => { rows[c.dataset.i].hecho = c.checked; c.closest('tr').classList.toggle('done', c.checked); onChange && onChange(); }));
