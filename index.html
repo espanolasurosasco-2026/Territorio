@@ -279,14 +279,15 @@ nav .brand{display:none}
   const iconoDia = p => (p.fecha < HOY || p.estado !== 'no_hecho') ? stIcon(p.estado) : '';
 
   // ---------- Compartir (WhatsApp, etc.) ----------
-  const mensajeWA = ts => ts.map(t => `*TARJETA ${t.numero}*\n*${t.nombre}*\n\n📄 Sigue el enlace para completar la tarjeta:\n${linkT(t)}\n\n⚠️ Si es posible, termine todas las direcciones mientras esté trabajando en este territorio. Si no es posible, avise al capitán de su grupo. ⚠️`).join('\n\n— — —\n\n');
+  const mensajeWA = t => `📍 *Tarjeta ${t.numero} - _${t.nombre}_*\n_Haga clic en el siguiente enlace_ 👇🏼\n${linkT(t)}`;
+  // Todas las tarjetas seleccionadas van en un solo mensaje, separadas por una línea
   const enviar = ts => {
     if (!ts.length) return toast('Seleccione al menos una tarjeta', false);
-    const txt = mensajeWA(ts);
+    const txt = ts.map(mensajeWA).join('\n______________________________\n\n');
     open(`<h3>Enviar ${ts.length > 1 ? ts.length + ' tarjetas' : 'tarjeta'}</h3><div class="msgbox">${esc(txt)}</div>
       <div class="row" style="flex-wrap:wrap">
-        ${navigator.share ? '<button class="btn" data-sh>Compartir…</button>' : ''}
         <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">WhatsApp</a>
+        ${navigator.share ? '<button class="btn q" data-sh>Compartir…</button>' : ''}
         <button class="btn g" data-c>Copiar</button></div>
       <button class="btn g" data-x style="border-color:var(--line);color:var(--mut)">Cerrar</button>`);
     sheet.querySelector('[data-x]').onclick = close;
