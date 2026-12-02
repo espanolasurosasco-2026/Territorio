@@ -181,6 +181,12 @@ nav .brand{display:none}
 </style>
 <style>
 /* --- añadidos de la versión conectada --- */
+.cl{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:46vh;overflow:auto}
+.cl label{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;font-weight:600;font-size:14px;cursor:pointer}
+.cl label:has(input:checked){border-color:var(--or);background:var(--or2)}
+.cl label.dis{opacity:.45;cursor:default}
+.cl small{margin-left:auto;color:var(--mut);font-weight:600;text-align:right;flex:0 0 auto;max-width:38%;font-size:11.5px;line-height:1.2}
+.clh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.clh b{margin-right:auto;font-size:14px}
 .pill.ok{background:var(--okb);color:var(--ok)}.pill.er{background:var(--erb);color:var(--er)}
 .pill.pr{background:var(--or2);color:var(--or)}.pill.na{background:var(--line);color:var(--mut)}
 .pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
@@ -290,6 +296,19 @@ html,body{max-width:100%;overflow-x:hidden}
     : e === 'incompleto' ? '<svg class="st" viewBox="0 0 16 16" aria-label="incompleta"><path d="M8 1 15.5 14.5H.5z" fill="#e0a200"/><path d="M8 6v4M8 12.2v.1" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>'
     : e === 'no_hecho' ? '<svg class="st" viewBox="0 0 16 16" aria-label="no hecha"><circle cx="8" cy="8" r="8" fill="#d92d20"/><path d="m5.3 5.3 5.4 5.4M10.7 5.3l-5.4 5.4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>' : '';
   const iconoDia = p => (p.fecha < HOY || p.estado !== 'no_hecho') ? stIcon(p.estado) : '';
+
+  // Lista para marcar varias tarjetas. bloqueadas: ids que no se pueden elegir (se ven más claras)
+  const checklist = (tjs, bloqueadas = [], nota = () => '') => `<div class="clh"><b id="clN">0 seleccionada(s)</b><button type="button" class="btn g s" id="clA">Todas</button><button type="button" class="btn g s" id="clZ">Ninguna</button></div>
+    <ul class="cl">${tjs.map(t => { const dis = bloqueadas.includes(t.id); return `<li><label class="${dis ? 'dis' : ''}"><input type="checkbox" class="chk" value="${t.id}" ${dis ? 'checked disabled' : ''}>Tarjeta ${esc(t.numero)} – ${esc(t.nombre)}<small>${dis ? 'ya asociada' : nota(t)}</small></label></li>`; }).join('') || '<li class="empty">No hay tarjetas.</li>'}</ul>`;
+  const enlazarChecklist = () => {
+    const box = () => [...sheet.querySelectorAll('.cl input:not(:disabled)')];
+    const upd = () => { $('clN').textContent = `${box().filter(c => c.checked).length} seleccionada(s)`; };
+    sheet.querySelectorAll('.cl input').forEach(c => c.onchange = upd);
+    $('clA').onclick = () => { box().forEach(c => c.checked = true); upd(); };
+    $('clZ').onclick = () => { box().forEach(c => c.checked = false); upd(); };
+    upd();
+    return () => box().filter(c => c.checked).map(c => +c.value);
+  };
 
   // ---------- Compartir (WhatsApp, etc.) ----------
   // "> " al inicio de cada línea = bloque de cita en WhatsApp (barra lateral)
@@ -513,12 +532,15 @@ html,body{max-width:100%;overflow-x:hidden}
     $('fst').onchange = e => { T.fst = e.target.value; T.chosen.clear(); tarjetas(false); };
     if ($('nt')) $('nt').onclick = nuevaTarjeta;
     if ($('agr')) $('agr').onclick = () => {
-      const ya = T.tp.filter(x => x.punto_id === punto.id).map(x => x.tarjeta_id), libres = T.tjs.filter(t => !ya.includes(t.id));
-      if (!libres.length) return toast('Todas las tarjetas ya están en este punto', false);
-      open(`<h3>Agregar tarjeta a ${esc(punto.nombre)}</h3><select id="agS">${libres.map(t => `<option value="${t.id}">Tarjeta ${esc(t.numero)} – ${esc(t.nombre)}</option>`).join('')}</select>
+      const ya = T.tp.filter(x => x.punto_id === punto.id).map(x => x.tarjeta_id);
+      open(`<h3>Agregar tarjetas a ${esc(punto.nombre)}</h3>${checklist(T.tjs, ya)}
         <div class="row"><button class="btn g" data-x>Cancelar</button><button class="btn" data-ok>Agregar</button></div>`);
+      const elegidas = enlazarChecklist();
       sheet.querySelector('[data-x]').onclick = close;
-      sheet.querySelector('[data-ok]').onclick = async () => { try { await q(sb.from('tarjeta_puntos').insert({ tarjeta_id: +$('agS').value, punto_id: punto.id })); close(); toast('Tarjeta agregada'); tarjetas(); } catch (e) { fallo(e); } };
+      sheet.querySelector('[data-ok]').onclick = async () => {
+        const ids = elegidas(); if (!ids.length) return toast('Seleccione al menos una tarjeta', false);
+        try { await q(sb.from('tarjeta_puntos').insert(ids.map(id => ({ tarjeta_id: id, punto_id: punto.id })))); close(); toast(`${ids.length} tarjeta(s) agregada(s)`); tarjetas(); } catch (e) { fallo(e); }
+      };
     };
     main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { T.modo = b.dataset.m; T.chosen.clear(); tarjetas(false); });
     const salir = () => { T.modo = null; T.chosen.clear(); };
@@ -736,24 +758,27 @@ html,body{max-width:100%;overflow-x:hidden}
     sheet.querySelector('[data-add]').onclick = () => nuevaProg(f);
   };
   const nuevaProg = f => {
+    const mes = f.slice(0, 7), yaMes = id => P.prog.some(p => p.tarjeta_id === id && p.fecha.slice(0, 7) === mes);
     open(`<h3>Programar · ${fmt(f)}</h3>
-      <label>Punto de encuentro<select id="pp"><option value="">— Todos los puntos —</option>${P.puntos.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></label>
+      <label>Punto de encuentro<select id="pp"><option value="">— Todos (todas las tarjetas) —</option>${P.puntos.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></label>
       <label>Horario<input class="inp" type="time" id="ph" value="09:00"></label>
-      <label>Tarjeta<select id="pt"></select></label>
+      <div id="plist"></div>
       <div class="row"><button class="btn g" data-x>Cancelar</button><button class="btn" data-ok>OK</button></div>`);
+    let elegidas = () => [];
     const fill = () => {
       const pid = $('pp').value ? +$('pp').value : null, ids = pid ? P.tp.filter(x => x.punto_id === pid).map(x => x.tarjeta_id) : null;
-      const ls = P.tjs.filter(t => !ids || ids.includes(t.id));
-      $('pt').innerHTML = ls.map(t => `<option value="${t.id}">Tarjeta ${esc(t.numero)} – ${esc(t.nombre)}</option>`).join('') || '<option value="">(ninguna tarjeta en este punto)</option>';
+      $('plist').innerHTML = checklist(P.tjs.filter(t => !ids || ids.includes(t.id)), [], t => yaMes(t.id) ? 'ya programada' : '');
+      elegidas = enlazarChecklist();
     };
     $('pp').onchange = fill; fill();
     sheet.querySelector('[data-x]').onclick = close;
     sheet.querySelector('[data-ok]').onclick = () => {
-      const tid = +$('pt').value; if (!tid) return toast('Elija una tarjeta', false);
-      const row = { fecha: f, hora: $('ph').value || null, tarjeta_id: tid, punto_id: $('pp').value ? +$('pp').value : null };
-      const guardar = async () => { await q(sb.from('programacion').insert(row)); close(); toast('Programado'); programacion(); };
-      if (P.prog.some(p => p.tarjeta_id === tid && p.fecha.slice(0, 7) === f.slice(0, 7)))
-        confirmar('Esta tarjeta ya fue programada para este mes. ¿Desea programarla de todos modos?', 'Sí', guardar, false, 'No');
+      const ids = elegidas(); if (!ids.length) return toast('Seleccione al menos una tarjeta', false);
+      const hora = $('ph').value || null, punto_id = $('pp').value ? +$('pp').value : null;
+      const guardar = async () => { await q(sb.from('programacion').insert(ids.map(tarjeta_id => ({ fecha: f, hora, tarjeta_id, punto_id })))); close(); toast(`${ids.length} tarjeta(s) programada(s)`); programacion(); };
+      const rep = ids.filter(yaMes).map(id => 'T-' + P.tjs.find(t => t.id === id).numero);
+      if (rep.length) confirmar(rep.length === 1 ? `La tarjeta ${rep[0]} ya fue programada este mes. ¿Desea agregarla de todos modos?`
+          : `Las tarjetas ${rep.join(', ')} ya fueron programadas este mes. ¿Desea agregarlas de todos modos?`, 'Agregar', guardar, false, 'Cancelar');
       else guardar().catch(fallo);
     };
   };
