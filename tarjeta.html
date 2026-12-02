@@ -1,0 +1,386 @@
+const SUPABASE_URL = 'https://aavdbbekuqvlycuiixab.supabase.co/rest/v1/';
+const SUPABASE_KEY = 'sb_publishable_quIBCqKSANQa8wjBjFFWag_uqlVguEN';
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Territorio · Tarjeta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+/* VOICE: herramienta de campo, clara, con botones grandes para usar en la calle.
+   IDEA: la tarjeta de territorio de papel, convertida en una lista que se marca con el dedo.
+   PICTURE: la propia tabla de direcciones, arriba, bajo el nombre de la tarjeta.
+   COLOUR and TYPE: blanco + azul #1D6FE0; verde/amarillo solo para el status; Manrope.
+   LAYOUT: cabecera, tarjeta + mapa, tabla (filas apiladas en el celular), barra inferior Historial / Enviar. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f141b);--ink:light-dark(#172030,#eef2f7);--mut:light-dark(#66707d,#9aa5b3);
+--or:#1D6FE0;--or2:light-dark(#eaf2ff,#14243b);--or3:light-dark(#cfe0ff,#1e3a63);
+--line:light-dark(#e3e8ef,#2a3442);--card:light-dark(#ffffff,#161d27);
+--ok:light-dark(#1f8a4c,#6fd39a);--okb:light-dark(#e3f6ea,#173523);
+--wa:light-dark(#8a6400,#f0cc6a);--wab:light-dark(#fff5d6,#3a3014);
+--er:light-dark(#b42318,#ff8a80);--erb:light-dark(#fdecea,#3d1c19)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.app{max-width:860px;margin:0 auto;min-height:100vh;padding-bottom:100px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 18px 0}
+.hd{padding-bottom:12px;border-bottom:2px solid var(--or)}
+.hd h1{margin:0;font-size:20px;font-weight:800;line-height:1.1}
+.hd p{margin:2px 0 0;font-size:13px;color:var(--mut)}
+main{padding:20px 18px 0}
+.demo{margin:0 0 14px;padding:8px 12px;border-radius:10px;background:var(--or2);font-size:13px;color:var(--mut)}
+h2{margin:0;font-size:clamp(24px,5vw,30px);line-height:1.1;font-weight:800;text-wrap:balance}
+.lead{margin:8px 0 0;color:var(--mut)}
+
+/* Registro */
+.reg{max-width:420px;margin:28px auto 0;display:grid;gap:14px}
+.reg p{margin:0 0 6px;font-size:17px;font-weight:600}
+label{display:grid;gap:6px;font-size:14px;font-weight:700}
+input[type=text],input[type=date]{height:50px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
+input:focus{border-color:var(--or);outline:none}
+.btn{height:50px;padding:0 24px;border:0;border-radius:14px;background:var(--or);color:#fff;font-weight:700;font-size:16px}
+.btn.ghost{background:transparent;border:1.5px solid var(--or);color:var(--or)}
+.btn:disabled{opacity:.45;cursor:default}
+.err{min-height:20px;margin:0;font-size:14px;color:var(--er)}
+
+/* Trabajo */
+.top{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;justify-content:space-between}
+.who{display:inline-flex;gap:8px;align-items:center;padding:6px 12px;border-radius:999px;background:var(--or2);font-size:14px;font-weight:600}
+.map{margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.map span{color:var(--mut);font-size:15px}
+.maplink{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 18px;border-radius:12px;background:var(--or2);color:var(--or);font-weight:700;text-decoration:none}
+.maplink:hover{background:var(--or3)}
+.info{margin-top:14px;padding:10px 14px;border-radius:12px;font-size:14px;background:var(--wab);color:var(--wa)}
+.info.lock{background:var(--erb);color:var(--er)}
+.prog{margin:18px 0 8px;display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mut)}
+.bar{flex:1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--or);border-radius:9px;transition:width .25s}
+
+.card{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{background:var(--or);color:#fff;font-size:13px;font-weight:700;text-align:left;padding:10px 12px}
+td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:middle}
+th.c,td.c{text-align:center;width:72px}
+td.dir{font-weight:700}
+.tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.tag.confirmado{background:var(--okb);color:var(--ok)}
+.tag.no_confirmado{background:var(--wab);color:var(--wa)}
+.chk{width:28px;height:28px;accent-color:var(--or);cursor:pointer}
+td input[type=text]{width:100%;height:40px;font-size:15px;padding:0 10px;border-radius:10px}
+tr.off td{opacity:.42}tr.off td.dir{text-decoration:line-through}
+tr.done td.dir{color:var(--mut)}
+
+/* Historial */
+.list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
+.list button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:left;font-weight:700}
+.list button:hover{border-color:var(--or)}
+.list small{color:var(--mut);font-weight:600}
+.vacio{padding:18px;border:1.5px dashed var(--line);border-radius:14px;color:var(--mut)}
+.acts{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+
+/* Mensajes */
+.msg{max-width:440px;margin:40px auto 0;text-align:center}
+.msg .ic{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:var(--or2);color:var(--or)}
+.msg.ok .ic{background:var(--okb);color:var(--ok)}
+.msg p{color:var(--mut)}
+
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line)}
+nav .in{max-width:860px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr}
+nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px 14px;border:0;background:transparent;color:var(--mut);font-size:13px;font-weight:700}
+nav button.on,nav button:hover{color:var(--or)}
+nav svg{width:26px;height:26px}
+.dlg{position:fixed;inset:0;z-index:9;background:rgb(0 0 0 / .35);display:none;align-items:flex-end;justify-content:center;padding:16px}
+.dlg.open{display:flex}
+.sheet{width:100%;max-width:420px;background:var(--card);border-radius:20px;padding:22px}
+.sheet h3{margin:0 0 18px;font-size:18px;line-height:1.3}
+.row{display:flex;gap:10px}.row .btn{flex:1}
+.hide{display:none!important}
+
+@media(min-width:760px){.dlg{align-items:center}}
+@media(max-width:600px){
+  table,tbody{display:block}thead{display:none}
+  tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 14px;border-top:1px solid var(--line)}
+  tbody tr:first-child{border-top:0}
+  td{padding:0;border:0}
+  td.dir{grid-column:1;grid-row:1}
+  td.st{grid-column:1;grid-row:2}
+  td.c{grid-column:2;grid-row:1/3;width:auto;align-self:center}
+  td.ob{grid-column:1/3;grid-row:3}
+  .chk{width:34px;height:34px}
+}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div class="hd"><h1>Territorio</h1><p id="cong">…</p></div></header>
+  <main id="main"><p class="lead">Cargando tarjeta…</p></main>
+</div>
+
+<nav id="nav" class="hide" aria-label="Acciones"><div class="in">
+  <button id="nHist">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+    Historial
+  </button>
+  <button id="nSend">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    Enviar datos
+  </button>
+</div></nav>
+
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dT">
+  <div class="sheet">
+    <h3 id="dT">¿Está seguro de que desea enviar la información?</h3>
+    <div class="row"><button class="btn ghost" id="dNo">Cancelar</button><button class="btn" id="dYes">Enviar</button></div>
+  </div>
+</div>
+
+<script>
+{
+  // ================== CONFIGURACIÓN ==================
+  // Pegar aquí los datos de Supabase (Project Settings > API). Vacío = modo demostración.
+  const SUPABASE_URL = '';
+  const SUPABASE_KEY = '';   // clave "anon public"
+  // ===================================================
+
+  const DEMO = !SUPABASE_URL;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const fmt = f => f ? f.split('-').reverse().join('/') : '';
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
+
+  const enlace = new URLSearchParams(location.search).get('t') || 'demo';
+  let sesion; try { sesion = sessionStorage.getItem('ses_' + enlace) || uuid(); sessionStorage.setItem('ses_' + enlace, sesion); } catch { sesion = uuid(); }
+
+  // ---------- Acceso a datos ----------
+  const rpc = async (fn, args) => {
+    if (DEMO) return demo[fn](args);
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+      method: 'POST', keepalive: fn === 'tarjeta_liberar',
+      // Sirve tanto para la clave nueva (sb_publishable_...) como para la antigua "anon" (eyJ...)
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(SUPABASE_KEY.startsWith('eyJ') ? { Authorization: `Bearer ${SUPABASE_KEY}` } : {}) },
+      body: JSON.stringify(args)
+    });
+    if (!r.ok) throw new Error('Error de conexión (' + r.status + ')');
+    const txt = await r.text(); return txt ? JSON.parse(txt) : null;
+  };
+
+  // Datos de demostración (en memoria, imitan al servidor)
+  const D = {
+    tarjeta: { numero: '01', nombre: 'Estándar', mapa: 'https://www.google.com/maps/d/' },
+    dirs: [
+      { id: 1, direccion: 'Rua Ejemplo, 100', status: 'confirmado' },
+      { id: 2, direccion: 'Rua Ejemplo, 215 (casa 2)', status: 'no_confirmado' },
+      { id: 3, direccion: 'Av. Ejemplo, 48', status: 'confirmado' }
+    ],
+    envios: [
+      { id: 2, capitan: 'Capitán de ejemplo', fecha: '2026-11-21', items: [
+        { id: 1, direccion: 'Rua Ejemplo, 100', hecho: true, observacion: 'Habló con la familia' },
+        { id: 9, direccion: 'Rua Antigua, 12', hecho: true, observacion: 'Se mudaron' },
+        { id: 3, direccion: 'Av. Ejemplo, 48', hecho: false, observacion: '' } ] },
+      { id: 1, capitan: 'Otro capitán', fecha: '2026-10-17', items: [
+        { id: 1, direccion: 'Rua Ejemplo, 100', hecho: true, observacion: '' },
+        { id: 9, direccion: 'Rua Antigua, 12', hecho: false, observacion: 'No estaba' } ] }
+    ],
+    ultimo: null
+  };
+  const vigente = id => D.dirs.some(d => d.id === id);
+  const demo = {
+    tarjeta_abrir: () => ({ estado: 'ok', congregacion: 'Español Osasco Sur', tarjeta: D.tarjeta, continuacion: !!D.ultimo,
+      direcciones: D.dirs.map(d => { const i = D.ultimo?.items.find(x => x.id === d.id); return { ...d, hecho: i?.hecho || false, observacion: i?.observacion || '' }; }) }),
+    tarjeta_registrar: () => ({ estado: 'ok' }),
+    tarjeta_enviar: a => {
+      const items = D.dirs.map(d => { const x = a.p_items.find(i => i.id === d.id) || {}; return { id: d.id, direccion: d.direccion, hecho: !!x.hecho, observacion: x.observacion || '' }; });
+      const e = { id: Date.now(), capitan: a.p_capitan, fecha: a.p_fecha, items }; D.envios.unshift(e);
+      const h = items.filter(i => i.hecho).length, c = h === items.length;
+      D.ultimo = c ? null : e;
+      return { estado: c ? 'completa' : 'incompleta', hechos: h, total: items.length };
+    },
+    tarjeta_liberar: () => null,
+    tarjeta_historial: () => D.envios.slice(0, 6).map(({ id, capitan, fecha }) => ({ id, capitan, fecha })),
+    tarjeta_historial_detalle: a => (D.envios.find(e => e.id === a.p_envio)?.items || []).map(i => ({ ...i, vigente: vigente(i.id) })),
+    tarjeta_historial_editar: a => {
+      const e = D.envios.find(x => x.id === a.p_envio);
+      a.p_items.forEach(x => { const i = e.items.find(y => y.id === x.id); if (i && vigente(i.id)) { i.hecho = x.hecho; i.observacion = x.observacion; } });
+      return { estado: 'ok' };
+    }
+  };
+
+  // ---------- Estado ----------
+  const S = { data: null, capitan: '', fecha: '', rows: [], soloLectura: false, vista: 'trabajo', hist: null };
+  const main = $('main'), nav = $('nav');
+  const icon = p => `<div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg></div>`;
+  const demoNote = () => DEMO ? '<p class="demo">Modo demostración: los datos son ficticios y no se guardan.</p>' : '';
+  const titulo = () => `Tarjeta ${esc(S.data.tarjeta.numero)} – ${esc(S.data.tarjeta.nombre)}`;
+  const tagTxt = { confirmado: 'Confirmado', no_confirmado: 'No confirmado' };
+
+  const mensaje = (cls, ic, h, p) => {
+    nav.classList.add('hide');
+    main.innerHTML = `${demoNote()}<div class="msg ${cls}">${icon(ic)}<h2>${h}</h2><p>${p}</p></div>`;
+  };
+
+  // ---------- Pantallas ----------
+  const pantallaRegistro = () => {
+    nav.classList.add('hide');
+    main.innerHTML = `${demoNote()}<h2>${titulo()}</h2>
+      <form class="reg" id="fReg" novalidate>
+        <p>Por favor, ingrese el nombre del capitán responsable de esta tarjeta y la fecha.</p>
+        <label>Nombre<input type="text" id="iNom" autocomplete="name" required></label>
+        <label>Fecha<input type="date" id="iFec" value="${hoy()}" required></label>
+        <p class="err" id="eReg" role="alert"></p>
+        <button class="btn" id="bOk">OK</button>
+      </form>`;
+    $('iNom').focus();
+    $('fReg').addEventListener('submit', async e => {
+      e.preventDefault();
+      const nom = $('iNom').value.trim(), fec = $('iFec').value;
+      if (!nom || !fec) { $('eReg').textContent = 'Complete el nombre y la fecha.'; return; }
+      $('bOk').disabled = true;
+      try {
+        const r = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: nom, p_fecha: fec });
+        if (r.estado === 'en_uso') { S.soloLectura = true; return pantallaTrabajo(); }
+        if (r.estado !== 'ok') return estadoNoOk(r.estado);
+        S.capitan = nom; S.fecha = fec; pantallaTrabajo();
+      } catch (err) { $('eReg').textContent = err.message; $('bOk').disabled = false; }
+    });
+  };
+
+  const filas = (rows, editable) => rows.map((d, i) => `
+    <tr class="${d.vigente === false ? 'off' : ''} ${d.hecho ? 'done' : ''}">
+      <td class="dir">${esc(d.direccion)}</td>
+      <td class="st">${d.status ? `<span class="tag ${esc(d.status)}">${tagTxt[d.status] || ''}</span>` : (d.vigente === false ? '<span class="tag">Ya no está</span>' : '')}</td>
+      <td class="c"><input type="checkbox" class="chk" data-i="${i}" aria-label="Hecho: ${esc(d.direccion)}" ${d.hecho ? 'checked' : ''} ${editable && d.vigente !== false ? '' : 'disabled'}></td>
+      <td class="ob">${editable && d.vigente !== false
+        ? `<input type="text" data-o="${i}" value="${esc(d.observacion)}" placeholder="Observación" aria-label="Observación: ${esc(d.direccion)}">`
+        : esc(d.observacion)}</td>
+    </tr>`).join('');
+
+  const tabla = (rows, editable) => `<div class="card"><table>
+      <thead><tr><th>Dirección</th><th>Status</th><th class="c">Hecho</th><th>Observación</th></tr></thead>
+      <tbody>${filas(rows, editable) || '<tr><td colspan="4">Esta tarjeta no tiene direcciones.</td></tr>'}</tbody></table></div>`;
+
+  const enlazar = (rows, onChange) => {
+    main.querySelectorAll('.chk').forEach(c => c.addEventListener('change', () => { rows[c.dataset.i].hecho = c.checked; c.closest('tr').classList.toggle('done', c.checked); onChange && onChange(); }));
+    main.querySelectorAll('[data-o]').forEach(o => o.addEventListener('input', () => { rows[o.dataset.o].observacion = o.value; }));
+  };
+
+  const progreso = () => {
+    const h = S.rows.filter(r => r.hecho).length, t = S.rows.length;
+    const p = $('prog'); if (!p) return;
+    p.querySelector('span').textContent = `${h} de ${t} hechas`;
+    p.querySelector('i').style.width = (t ? h / t * 100 : 0) + '%';
+  };
+
+  const pantallaTrabajo = () => {
+    S.vista = 'trabajo';
+    const ed = !S.soloLectura;
+    const mapa = S.data.tarjeta.mapa
+      ? `<a class="maplink" href="${esc(S.data.tarjeta.mapa)}" target="_blank" rel="noopener">
+           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Abrir mapa</a>`
+      : '<em>Mapa aún no disponible.</em>';
+    main.innerHTML = `${demoNote()}
+      <div class="top"><h2>${titulo()}</h2>${ed ? `<span class="who">${esc(S.capitan)} · ${fmt(S.fecha)}</span>` : ''}</div>
+      <div class="map"><span>Acceda al mapa aquí:</span>${mapa}</div>
+      ${S.soloLectura ? '<div class="info lock">Esta tarjeta está siendo utilizada por otro capitán. Puede consultarla, pero no editarla.</div>'
+        : S.data.continuacion ? '<div class="info">Esta tarjeta quedó incompleta. Continúe desde donde la dejó el capitán anterior.</div>' : ''}
+      <div class="prog" id="prog"><span></span><div class="bar"><i></i></div></div>
+      ${tabla(S.rows, ed)}`;
+    enlazar(S.rows, progreso); progreso();
+    nav.classList.remove('hide');
+    $('nSend').classList.toggle('hide', !ed);
+    $('nHist').classList.remove('on');
+  };
+
+  const pantallaHistorial = async () => {
+    S.vista = 'historial';
+    $('nHist').classList.add('on');
+    main.innerHTML = `${demoNote()}<h2>Historial</h2><p class="lead">Últimas 6 veces que se trabajó esta tarjeta.</p><ul class="list" id="hl"><li class="vacio">Cargando…</li></ul>
+      <div class="acts"><button class="btn ghost" id="bVolver">Volver</button></div>`;
+    $('bVolver').addEventListener('click', pantallaTrabajo);
+    const h = await rpc('tarjeta_historial', { p_enlace: enlace });
+    $('hl').innerHTML = h.length
+      ? h.map(e => `<li><button data-id="${esc(e.id)}"><span>${esc(e.capitan)} <small>(${fmt(e.fecha)})</small></span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button></li>`).join('')
+      : '<li class="vacio">Todavía no hay registros de esta tarjeta.</li>';
+    $('hl').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      const e = h.find(x => String(x.id) === b.dataset.id); detalle(e, false);
+    }));
+  };
+
+  const detalle = async (e, editando) => {
+    const rows = editando ? S.hist : await rpc('tarjeta_historial_detalle', { p_enlace: enlace, p_envio: e.id });
+    S.hist = rows;
+    const puede = !S.soloLectura;
+    main.innerHTML = `${demoNote()}<div class="top"><h2>${esc(e.capitan)} <span style="color:var(--mut)">(${fmt(e.fecha)})</span></h2></div>
+      <p class="lead">${editando ? 'Editando esta tabla. Las direcciones que ya no existen no se pueden editar.' : 'Tabla de ese día. Las direcciones que ya no existen aparecen apagadas.'}</p>
+      <div style="margin-top:16px">${tabla(rows, editando)}</div>
+      <p class="err" id="eDet" role="alert"></p>
+      <div class="acts">
+        <button class="btn ghost" id="bVol">Volver</button>
+        ${editando ? '<button class="btn" id="bGuardar">Guardar</button>'
+          : puede ? `<button class="btn ghost" id="bEd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Editar</button>` : ''}
+      </div>`;
+    enlazar(rows);
+    $('bVol').addEventListener('click', editando ? () => detalle(e, false) : pantallaTrabajo);
+    $('bEd')?.addEventListener('click', () => detalle(e, true));
+    $('bGuardar')?.addEventListener('click', async () => {
+      const r = await rpc('tarjeta_historial_editar', { p_enlace: enlace, p_sesion: sesion, p_envio: e.id,
+        p_items: rows.filter(x => x.vigente !== false).map(x => ({ id: x.id, hecho: x.hecho, observacion: x.observacion })) });
+      if (r.estado === 'ok') detalle(e, false); else $('eDet').textContent = 'No se pudo guardar. Vuelva a abrir la tarjeta e inténtelo de nuevo.';
+    });
+  };
+
+  const estadoNoOk = estado => {
+    if (estado === 'no_existe') return mensaje('', '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.01"/>', 'Enlace no válido', 'Este enlace no corresponde a ninguna tarjeta. Pida un nuevo enlace al capitán de su grupo.');
+    return mensaje('', '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 'Tarjeta no disponible', 'Esta tarjeta no está disponible en este momento. Si cree que es un error, avise al capitán de su grupo.');
+  };
+
+  // ---------- Enviar ----------
+  const dlg = $('dlg');
+  $('nSend').addEventListener('click', () => { if (S.vista !== 'trabajo') pantallaTrabajo(); dlg.classList.add('open'); $('dYes').focus(); });
+  $('dNo').addEventListener('click', () => dlg.classList.remove('open'));
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.classList.remove('open'); });
+  $('dYes').addEventListener('click', async () => {
+    $('dYes').disabled = true;
+    try {
+      const r = await rpc('tarjeta_enviar', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha,
+        p_items: S.rows.map(x => ({ id: x.id, hecho: x.hecho, observacion: x.observacion })) });
+      dlg.classList.remove('open'); enviado = true;
+      if (r.estado === 'completa') mensaje('ok', '<path d="M20 6 9 17l-5-5"/>', '¡Tarjeta completada!', 'Gracias. La información se envió correctamente.');
+      else if (r.estado === 'incompleta') mensaje('', '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>', 'Información enviada', `Se marcaron ${r.hechos} de ${r.total} direcciones. La tarjeta queda pendiente: quien abra este enlace podrá continuar desde aquí.`);
+      else { enviado = false; estadoNoOk(r.estado); }
+    } catch (err) { alertar(err.message); }
+    $('dYes').disabled = false;
+  });
+  const alertar = t => { dlg.classList.remove('open'); main.insertAdjacentHTML('afterbegin', `<p class="info lock">${esc(t)}</p>`); };
+
+  $('nHist').addEventListener('click', () => pantallaHistorial().catch(err => alertar(err.message)));
+
+  // Al cerrar la página sin enviar, la tarjeta se libera
+  let enviado = false;
+  addEventListener('pagehide', () => { if (!enviado && S.capitan && !DEMO) rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {}); });
+
+  // ---------- Inicio ----------
+  (async () => {
+    try {
+      const r = await rpc('tarjeta_abrir', { p_enlace: enlace, p_sesion: sesion });
+      $('cong').textContent = r.congregacion || '';
+      if (r.estado !== 'ok' && r.estado !== 'en_uso') return estadoNoOk(r.estado);
+      S.data = r; S.rows = r.direcciones.map(d => ({ ...d }));
+      document.title = `Territorio · Tarjeta ${r.tarjeta.numero}`;
+      if (r.estado === 'en_uso') { S.soloLectura = true; pantallaTrabajo(); }
+      else pantallaRegistro();
+    } catch (err) {
+      mensaje('', '<path d="M1 1l22 22M16.7 16.7A8 8 0 0 1 5 12M9 5a8 8 0 0 1 10 7"/>', 'Sin conexión', 'No se pudo cargar la tarjeta. Revise su conexión a internet e inténtelo de nuevo.');
+    }
+  })();
+}
+</script>
+</body>
+</html>
