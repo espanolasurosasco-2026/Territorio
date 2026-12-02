@@ -234,8 +234,6 @@ nav .brand{display:none}
   // ================== CONFIGURACIÓN ==================
   const SUPABASE_URL = 'https://aavdbbekuqvlycuiixab.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_quIBCqKSANQa8wjBjFFWag_uqlVguEN';   // clave "publishable" o "anon public"
-  // Línea entre tarjetas en el mensaje de WhatsApp: agregue o quite "_" para ajustar el largo
-  const SEPARADOR = '__________________________________';
   // ===================================================
 
   const $ = id => document.getElementById(id);
@@ -281,16 +279,14 @@ nav .brand{display:none}
   const iconoDia = p => (p.fecha < HOY || p.estado !== 'no_hecho') ? stIcon(p.estado) : '';
 
   // ---------- Compartir (WhatsApp, etc.) ----------
-  // "> " al inicio de cada línea = bloque de cita en WhatsApp (barra lateral)
-  const mensajeWA = t => `📍 *Tarjeta ${t.numero} - _${t.nombre}_*\n\n> _Haga clic en el siguiente enlace_ 👇🏼\n> ${linkT(t)}`;
-  // Todas las tarjetas seleccionadas van en un solo mensaje, separadas por una línea
+  const mensajeWA = ts => ts.map(t => `*TARJETA ${t.numero}*\n*${t.nombre}*\n\n📄 Sigue el enlace para completar la tarjeta:\n${linkT(t)}\n\n⚠️ Si es posible, termine todas las direcciones mientras esté trabajando en este territorio. Si no es posible, avise al capitán de su grupo. ⚠️`).join('\n\n— — —\n\n');
   const enviar = ts => {
     if (!ts.length) return toast('Seleccione al menos una tarjeta', false);
-    const txt = ts.map(mensajeWA).join('\n' + SEPARADOR + '\n\n');
+    const txt = mensajeWA(ts);
     open(`<h3>Enviar ${ts.length > 1 ? ts.length + ' tarjetas' : 'tarjeta'}</h3><div class="msgbox">${esc(txt)}</div>
       <div class="row" style="flex-wrap:wrap">
+        ${navigator.share ? '<button class="btn" data-sh>Compartir…</button>' : ''}
         <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">WhatsApp</a>
-        ${navigator.share ? '<button class="btn q" data-sh>Compartir…</button>' : ''}
         <button class="btn g" data-c>Copiar</button></div>
       <button class="btn g" data-x style="border-color:var(--line);color:var(--mut)">Cerrar</button>`);
     sheet.querySelector('[data-x]').onclick = close;
@@ -553,19 +549,17 @@ nav .brand{display:none}
       const [t] = await q(sb.from('tarjetas').select('*').eq('id', id));
       const dirs = await q(sb.from('direcciones').select('*').eq('tarjeta_id', id).eq('eliminado', false).order('orden'));
       const pts = T.tp.filter(x => x.tarjeta_id === id).map(x => T.puntos.find(p => p.id === x.punto_id)?.nombre).filter(Boolean);
-      const E = { numero: t.numero, nombre: t.nombre, mapa: t.mymaps_url || '', embed: t.mymaps_embed || '', dirs: [...dirs] };
+      const E = { numero: t.numero, nombre: t.nombre, mapa: t.mymaps_url || '', dirs: [...dirs] };
       const dibujar = () => {
-        const mid = midDe(E.embed) || midDe(E.mapa);
+        const mid = midDe(E.mapa);
         main.innerHTML = `<div id="tit"><h2 style="cursor:pointer" title="Pulse para editar"><span class="edt">Tarjeta ${esc(E.numero)} – ${esc(E.nombre)} <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--or)" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span></h2></div>
           <p class="lead">Puntos de encuentro cercanos: ${pts.length ? esc(pts.join(' · ')) : '—'}</p>
           <h3>Mapa (My Maps)</h3>
           ${mid ? `<iframe class="mframe" src="https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mid)}" loading="lazy" title="Mapa de la tarjeta"></iframe>
                 <div class="maplinks"><a href="https://www.google.com/maps/d/edit?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Editar en My Maps</a></div>`
-              : E.mapa ? `<div class="empty">Para ver el mapa aquí, pegue abajo el enlace de My Maps (el que contiene "mid="). <a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir mapa actual</a></div>`
+              : E.mapa ? `<div class="empty">Este enlace no se puede mostrar aquí (es un enlace corto). <a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir mapa</a><br><small>Para verlo dentro de la página, pegue abajo el enlace largo de My Maps (el que contiene "mid=").</small></div>`
               : `<div class="empty">Esta tarjeta todavía no tiene mapa. <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Crear mapa en My Maps</a> y pegue el enlace abajo.</div>`}
-          <label style="margin-top:12px">Enlace para los publicadores (corto, abre la app en el celular)<input class="inp" id="eM" value="${esc(E.mapa)}" placeholder="https://maps.app.goo.gl/..."></label>
-          <label style="margin-top:10px">Enlace de My Maps para ver el mapa aquí (contiene "mid=")<input class="inp" id="eE" value="${esc(E.embed)}" placeholder="https://www.google.com/maps/d/edit?mid=..."></label>
-          <div class="bar" style="margin:8px 0 0"><button class="btn g s" id="eMb">Actualizar mapa</button></div>
+          <div class="tin" style="margin-top:10px"><input class="inp" id="eM" value="${esc(E.mapa)}" placeholder="Enlace del mapa de My Maps"><button class="btn g s" id="eMb">Actualizar mapa</button></div>
           <h3>Direcciones (arrastre o use las flechas para cambiar el orden)</h3>
           <ul class="list drag" id="dl">${E.dirs.map((d, i) => `<li draggable="true" data-i="${i}"><span class="h" aria-hidden="true">⋮⋮</span><span class="l">${letra(i + 1)}</span><span class="d">${esc(d.direccion)}</span>${tag(d.status)}
             <span class="mv"><button data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button data-dn="${i}" ${i === E.dirs.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button></span></li>`).join('') || '<li class="empty">Sin direcciones. Asígnelas desde la pestaña Registro.</li>'}</ul>
@@ -578,7 +572,7 @@ nav .brand{display:none}
           $('tit').onclick = null;
           $('eOk').onclick = () => { E.numero = $('eN').value.trim() || E.numero; E.nombre = $('eB').value.trim() || E.nombre; dibujar(); };
         };
-        $('eMb').onclick = () => { E.mapa = $('eM').value.trim(); E.embed = $('eE').value.trim(); dibujar(); };
+        $('eMb').onclick = () => { E.mapa = $('eM').value.trim(); dibujar(); };
         const mover = (a, b) => { const [x] = E.dirs.splice(a, 1); E.dirs.splice(b, 0, x); dibujar(); };
         main.querySelectorAll('[data-up]').forEach(b => b.onclick = () => mover(+b.dataset.up, +b.dataset.up - 1));
         main.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => mover(+b.dataset.dn, +b.dataset.dn + 1));
@@ -596,9 +590,9 @@ nav .brand{display:none}
           const [f] = await q(sb.from('tarjetas').select('en_uso_hasta').eq('id', id));
           if (enUso(f)) return toast('No es posible guardar, tarjeta en uso', false);
           if (E.numero !== t.numero && T.tjs.some(x => x.numero === E.numero && x.id !== id)) return toast('Ya existe una tarjeta con ese número', false);
-          await q(sb.from('tarjetas').update({ numero: E.numero, nombre: E.nombre, mymaps_url: E.mapa || null, mymaps_embed: E.embed || null }).eq('id', id));
+          await q(sb.from('tarjetas').update({ numero: E.numero, nombre: E.nombre, mymaps_url: E.mapa || null }).eq('id', id));
           for (let i = 0; i < E.dirs.length; i++) if (E.dirs[i].orden !== i + 1) { await q(sb.from('direcciones').update({ orden: i + 1 }).eq('id', E.dirs[i].id)); E.dirs[i].orden = i + 1; }
-          Object.assign(t, { numero: E.numero, nombre: E.nombre, mymaps_url: E.mapa, mymaps_embed: E.embed }); toast('Tarjeta guardada');
+          Object.assign(t, { numero: E.numero, nombre: E.nombre, mymaps_url: E.mapa }); toast('Tarjeta guardada');
         });
       };
       dibujar();
