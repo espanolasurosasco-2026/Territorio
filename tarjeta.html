@@ -202,6 +202,7 @@ nav svg{width:26px;height:26px}
       return { estado: c ? 'completa' : 'incompleta', hechos: h, total: items.length };
     },
     tarjeta_liberar: () => null,
+    tarjeta_mantener: () => ({ estado: 'ok' }),
     tarjeta_historial: () => D.envios.slice(0, 6).map(({ id, capitan, fecha }) => ({ id, capitan, fecha })),
     tarjeta_historial_detalle: a => (D.envios.find(e => e.id === a.p_envio)?.items || []).map(i => ({ ...i, vigente: vigente(i.id) })),
     tarjeta_historial_editar: a => {
@@ -365,6 +366,28 @@ nav svg{width:26px;height:26px}
   let enviado = false;
   addEventListener('pagehide', () => { if (!enviado && S.capitan && !DEMO) rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {}); });
 
+  // ---------- Inactividad: la tarjeta queda "en uso" solo mientras la página está abierta ----------
+  const INACTIVO_MS = 5 * 60 * 1000;
+  let ocultaDesde = null, expirada = false;
+  const activa = () => S.capitan && !S.soloLectura && !enviado && !expirada;
+  const expirar = () => {
+    expirada = true;
+    rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {});
+    dlg.classList.remove('open');
+    mensaje('', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'Sesión expirada',
+      'Por inactividad, la tarjeta se liberó. Haga clic de nuevo en el enlace para continuar.<br><br><button class="btn" onclick="location.reload()">Abrir de nuevo</button>');
+  };
+  const mantener = async () => {
+    if (!activa() || document.visibilityState !== 'visible') return;
+    try { const r = await rpc('tarjeta_mantener', { p_enlace: enlace, p_sesion: sesion }); if (r && r.estado !== 'ok') expirar(); } catch {}
+  };
+  setInterval(mantener, 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { ocultaDesde = Date.now(); return; }
+    if (activa() && ocultaDesde && Date.now() - ocultaDesde > INACTIVO_MS) expirar(); else mantener();
+    ocultaDesde = null;
+  });
+
   // ---------- Inicio ----------
   (async () => {
     try {
@@ -375,6 +398,13 @@ nav svg{width:26px;height:26px}
       S.data = r; S.rows = r.direcciones.map(d => ({ ...d }));
       document.title = `Territorio · Tarjeta ${r.tarjeta.numero}`;
       if (r.estado === 'en_uso') { S.soloLectura = true; pantallaTrabajo(); }
+      else if (r.capitan) {
+        // Ronda ya iniciada: se continúa sin pedir nombre y fecha
+        const g = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: r.capitan, p_fecha: hoy() });
+        if (g.estado === 'en_uso') { S.soloLectura = true; return pantallaTrabajo(); }
+        if (g.estado !== 'ok') return estadoNoOk(g.estado);
+        S.capitan = r.capitan; S.fecha = hoy(); pantallaTrabajo();
+      }
       else pantallaRegistro();
     } catch (err) {
       mensaje('', '<path d="M1 1l22 22M16.7 16.7A8 8 0 0 1 5 12M9 5a8 8 0 0 1 10 7"/>', 'Sin conexión', 'No se pudo cargar la tarjeta. Revise su conexión a internet e inténtelo de nuevo.');
