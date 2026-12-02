@@ -557,7 +557,6 @@ nav .brand{display:none}
           <h3>Mapa (My Maps)</h3>
           ${mid ? `<iframe class="mframe" src="https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mid)}" loading="lazy" title="Mapa de la tarjeta"></iframe>
                 <div class="maplinks"><a href="https://www.google.com/maps/d/edit?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Editar en My Maps</a></div>`
-              : E.mapa ? `<div class="empty">Este enlace no se puede mostrar aquí (es un enlace corto). <a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir mapa</a><br><small>Para verlo dentro de la página, pegue abajo el enlace largo de My Maps (el que contiene "mid=").</small></div>`
               : `<div class="empty">Esta tarjeta todavía no tiene mapa. <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Crear mapa en My Maps</a> y pegue el enlace abajo.</div>`}
           <div class="tin" style="margin-top:10px"><input class="inp" id="eM" value="${esc(E.mapa)}" placeholder="Enlace del mapa de My Maps"><button class="btn g s" id="eMb">Actualizar mapa</button></div>
           <h3>Direcciones (arrastre o use las flechas para cambiar el orden)</h3>
