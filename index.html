@@ -786,14 +786,14 @@ html,body{max-width:100%;overflow-x:hidden}
   // =====================================================================
   //  INFORME (S-13)
   // =====================================================================
-  const anioServicio = f => { const y = +f.slice(0, 4), m = +f.slice(5, 7); return m >= 9 ? y + 1 : y; };
+  const anioServicio = f => { if (!f) f = HOY; const y = +f.slice(0, 4), m = +f.slice(5, 7); return m >= 9 ? y + 1 : y; };
   const tablaS13 = (hoja, tjs, rondas) => {
     const G = 6;
     return `<div class="card scroll s13"><table><thead>
       <tr><th rowspan="2" class="fx">Núm. de terr.</th><th rowspan="2" style="white-space:normal;width:92px;font-size:11px">Última fecha en que se completó*</th>${'<th colspan="2" style="text-align:center">Asignado a</th>'.repeat(G)}</tr>
       <tr>${'<th>Fecha en que se asignó</th><th>Fecha en que se completó</th>'.repeat(G)}</tr></thead>
       <tbody>${tjs.map(t => {
-        const r = rondas.filter(x => x.tarjeta_id === t.id && x.hoja_id === hoja.id && x.fecha_asignada).sort((a, b) => a.id - b.id).slice(0, G);
+        const r = rondas.filter(x => x.tarjeta_id === t.id && x.hoja_id === hoja.id && x.fecha_asignada).sort((a, b) => a.fecha_asignada.localeCompare(b.fecha_asignada) || a.id - b.id).slice(0, G);
         const prev = rondas.filter(x => x.tarjeta_id === t.id && x.hoja_id && x.hoja_id < hoja.id && x.fecha_completada).map(x => x.fecha_completada).sort().pop();
         while (r.length < G) r.push(null);
         return `<tr class="nm"><td rowspan="2" class="fx tn">${esc(t.numero)}</td><td rowspan="2">${fmtc(prev)}</td>${r.map(x => `<td colspan="2">${x ? esc(x.capitan_asignado) : ''}</td>`).join('')}</tr>
@@ -809,7 +809,7 @@ html,body{max-width:100%;overflow-x:hidden}
     main.innerHTML = `<p class="print-only">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Año de servicio: ${anioServicio(hoja.iniciada_en)}</p>
       <div class="bar noprint" style="justify-content:space-between;margin-top:0"><div><h2>Informe de servicio</h2>
         <p class="lead">Registro de asignación de territorio (S-13) · ${esActual ? 'Hoja actual' : 'Hoja ' + nro} · Año de servicio ${anioServicio(hoja.iniciada_en)}</p></div>
-        <button class="btn q" id="hh">Historial</button></div>
+        <div class="row" style="flex-wrap:wrap"><button class="btn q" id="hh">Historial</button><button class="btn r" id="rg">Regenerar datos</button></div></div>
       ${tablaS13(hoja, tjs, rondas)}
       <div class="bar noprint" style="justify-content:flex-end"><button class="btn g" id="wd">Descargar Word</button><button class="btn" id="se">Enviar (PDF)</button></div>`;
     if (!esActual) btnBack('Hoja actual', () => informe());
@@ -820,6 +820,7 @@ html,body{max-width:100%;overflow-x:hidden}
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + html], { type: 'application/msword' }));
       a.download = `S-13_hoja${nro}.doc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
+    $('rg').onclick = () => regenerar(hojas, tjs, rondas);
     $('hh').onclick = () => {
       const ant = hojas.filter(h => h.cerrada_en);
       open(`<h3>Historial de hojas</h3><p>Hojas S-13 anteriores.</p>
@@ -827,6 +828,58 @@ html,body{max-width:100%;overflow-x:hidden}
         <button class="btn" data-x>Cerrar</button>`);
       sheet.querySelector('[data-x]').onclick = close;
       sheet.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { close(); informe(+b.dataset.v); });
+    };
+  };
+
+  // ---------- Regenerar datos: borra solo lo que registraron los publicadores ----------
+  const wordS13 = (hojas, tjs, rondas) => {
+    const html = `<html><head><meta charset="utf-8"><style>@page{size:landscape}table{border-collapse:collapse;font:9pt Arial;margin-bottom:18pt}th,td{border:1px solid #000;padding:3px 5px;text-align:center}h3,p{font-family:Arial}</style></head><body>
+      ${hojas.map((h, i) => { const d = document.createElement('div'); d.innerHTML = tablaS13(h, tjs, rondas);
+        return `<h3 style="text-align:center">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Hoja ${i + 1}</h3><p>Año de servicio: ${anioServicio(h.iniciada_en)}</p>${d.querySelector('table').outerHTML}`; }).join('<br style="page-break-before:always">')}</body></html>`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + html], { type: 'application/msword' }));
+    a.download = `S-13_${HOY}.doc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  };
+  const pdfS13 = (hojas, tjs, rondas) => {
+    main.innerHTML = hojas.map((h, i) => `<div style="${i ? 'break-before:page' : ''}"><p class="print-only">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Hoja ${i + 1} · Año de servicio: ${anioServicio(h.iniciada_en)}</p>
+      <h3 class="noprint">Hoja ${i + 1}</h3>${tablaS13(h, tjs, rondas)}</div>`).join('');
+    return new Promise(res => setTimeout(() => { try { window.print(); } catch {} res(); }, 400));
+  };
+  const borrarRegistros = async () => {
+    const abiertas = (await q(sb.from('rondas').select('tarjeta_id').eq('completada', false))).map(r => r.tarjeta_id);
+    await q(sb.from('envio_items').delete().gte('envio_id', 0));
+    await q(sb.from('envios').delete().gte('id', 0));
+    await q(sb.from('rondas').delete().gte('id', 0));
+    await q(sb.from('s13_hojas').delete().gte('id', 0));
+    await q(sb.from('s13_hojas').insert({}));
+    // Las tarjetas que estaban abiertas siguen disponibles, ahora en blanco
+    if (abiertas.length) await q(sb.from('rondas').insert([...new Set(abiertas)].map(id => ({ tarjeta_id: id }))));
+    await q(sb.from('tarjetas').update({ en_uso_sesion: null, en_uso_hasta: null }).gte('id', 0));
+  };
+  const confirmarBorrado = () => confirmar('¿Borrar todos los registros de los publicadores? Se eliminan el historial de visitas, las notas y el S-13. Las direcciones, tarjetas, mapas y la programación NO se borran. Esta acción no se puede deshacer.',
+    'Borrar registros', async () => { await borrarRegistros(); toast('Datos regenerados'); informe(); }, true);
+  const regenerar = (hojas, tjs, rondas) => {
+    open(`<h3>Regenerar datos</h3><p>Borra solo los registros hechos por los publicadores (historial, notas y S-13). Nunca borra direcciones, tarjetas ni mapas.</p>
+      <button class="btn r" data-del>Regenerar y borrar datos</button>
+      <button class="btn" data-dl>Regenerar y descargar S-13</button>
+      <button class="btn g" data-x style="border-color:var(--line);color:var(--mut)">Cancelar</button>`);
+    sheet.querySelector('[data-x]').onclick = close;
+    sheet.querySelector('[data-del]').onclick = confirmarBorrado;
+    sheet.querySelector('[data-dl]').onclick = () => {
+      open(`<h3>Descargar S-13</h3><p>Se descargan todas las hojas (actual y anteriores). Después se le pedirá confirmar el borrado.</p>
+        <div class="row" style="flex-wrap:wrap"><button class="btn" data-f="pdf">PDF</button><button class="btn" data-f="doc">DOCX</button><button class="btn" data-f="ambos">Ambos</button></div>
+        <button class="btn g" data-x style="border-color:var(--line);color:var(--mut)">Cancelar</button>`);
+      sheet.querySelector('[data-x]').onclick = close;
+      sheet.querySelectorAll('[data-f]').forEach(b => b.onclick = async () => {
+        const f = b.dataset.f; close();
+        if (f !== 'pdf') wordS13(hojas, tjs, rondas);
+        if (f !== 'doc') { toast('Elija "Guardar como PDF"'); await pdfS13(hojas, tjs, rondas); }
+        setTimeout(() => {
+          open(`<h3>¿Ya guardó el S-13?</h3><p>Confirme que el archivo se descargó correctamente antes de borrar los registros.</p>
+            <div class="row"><button class="btn g" data-x>No borrar</button><button class="btn r" data-ok>Sí, borrar registros</button></div>`);
+          sheet.querySelector('[data-x]').onclick = () => { close(); informe(); };
+          sheet.querySelector('[data-ok]').onclick = async () => { close(); try { await borrarRegistros(); toast('Datos regenerados'); informe(); } catch (e) { fallo(e); } };
+        }, 800);
+      });
     };
   };
 
