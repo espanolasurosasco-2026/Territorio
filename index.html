@@ -630,10 +630,10 @@ html,body{max-width:100%;overflow-x:hidden}
           <p class="lead">Puntos de encuentro cercanos: ${pts.length ? esc(pts.join(' · ')) : '—'}</p>
           <h3>Mapa (My Maps)</h3>
           ${mid ? `<iframe class="mframe" src="https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mid)}" loading="lazy" title="Mapa de la tarjeta"></iframe>
-                <div class="maplinks">${E.mapa && E.mapa !== E.embed ? `<a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir ruta en Google Maps</a>` : ''}<a href="https://www.google.com/maps/d/viewer?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Abrir en My Maps</a><a href="https://www.google.com/maps/d/edit?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Editar en My Maps</a></div>`
+                <div class="maplinks">${E.mapa && E.mapa !== E.embed ? `<a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir enlace del publicador</a>` : ''}<a href="https://www.google.com/maps/d/viewer?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Abrir en My Maps</a><a href="https://www.google.com/maps/d/edit?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Editar en My Maps</a></div>`
               : E.mapa ? `<div class="empty">Para ver el mapa aquí, pegue abajo el enlace de My Maps (el que contiene "mid="). <a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir mapa actual</a></div>`
               : `<div class="empty">Esta tarjeta todavía no tiene mapa. <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Crear mapa en My Maps</a> y pegue el enlace abajo.</div>`}
-          <label style="margin-top:12px">Enlace para los publicadores (ruta de Google Maps, abre la app en el celular)<input class="inp" id="eM" value="${esc(E.mapa)}" placeholder="https://www.google.com/maps/dir/?api=1&..."></label>
+          <label style="margin-top:12px">Enlace para los publicadores (abre el mapa en el celular)<input class="inp" id="eM" value="${esc(E.mapa)}" placeholder="https://maps.app.goo.gl/..."></label>
           <label style="margin-top:10px">Enlace de My Maps para ver el mapa aquí (contiene "mid=")<input class="inp" id="eE" value="${esc(E.embed)}" placeholder="https://www.google.com/maps/d/edit?mid=..."></label>
           <div class="bar" style="margin:8px 0 0"><button class="btn g s" id="eMb">Actualizar mapa</button></div>
           <h3>Direcciones (arrastre o use las flechas para cambiar el orden)</h3>
