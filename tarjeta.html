@@ -1,419 +1,617 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Territorio · Tarjeta</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
-<style>
-/* VOICE: herramienta de campo, clara, con botones grandes para usar en la calle.
-   IDEA: la tarjeta de territorio de papel, convertida en una lista que se marca con el dedo.
-   PICTURE: la propia tabla de direcciones, arriba, bajo el nombre de la tarjeta.
-   COLOUR and TYPE: blanco + azul #1D6FE0; verde/amarillo solo para el status; Manrope.
-   LAYOUT: cabecera, tarjeta + mapa, tabla (filas apiladas en el celular), barra inferior Historial / Enviar. */
-:root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0f141b);--ink:light-dark(#172030,#eef2f7);--mut:light-dark(#66707d,#9aa5b3);
---or:#1D6FE0;--or2:light-dark(#eaf2ff,#14243b);--or3:light-dark(#cfe0ff,#1e3a63);
---line:light-dark(#e3e8ef,#2a3442);--card:light-dark(#ffffff,#161d27);
---ok:light-dark(#1f8a4c,#6fd39a);--okb:light-dark(#e3f6ea,#173523);
---wa:light-dark(#8a6400,#f0cc6a);--wab:light-dark(#fff5d6,#3a3014);
---er:light-dark(#b42318,#ff8a80);--erb:light-dark(#fdecea,#3d1c19)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,sans-serif;overflow-x:clip}
-button,input{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:3px solid var(--or);outline-offset:2px}
-.app{max-width:860px;margin:0 auto;min-height:100vh;padding-bottom:100px}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 18px 0}
-.hd{padding-bottom:12px;border-bottom:2px solid var(--or)}
-.hd h1{margin:0;font-size:20px;font-weight:800;line-height:1.1}
-.hd p{margin:2px 0 0;font-size:13px;color:var(--mut)}
-main{padding:20px 18px 0}
-.demo{margin:0 0 14px;padding:8px 12px;border-radius:10px;background:var(--or2);font-size:13px;color:var(--mut)}
-h2{margin:0;font-size:clamp(24px,5vw,30px);line-height:1.1;font-weight:800;text-wrap:balance}
-.lead{margin:8px 0 0;color:var(--mut)}
+-- =====================================================================
+--  IMPORTACIÓN DEL HISTORIAL de los documentos de las tarjetas (Google Drive)
+--  Capitán: "No registrado". Ejecutar UNA sola vez en el SQL Editor.
+--  También quita datos personales (nacionalidad, nombres) de las notas, conforme a la LGPD.
+-- =====================================================================
+do $$
+declare v_t bigint; v_hoja bigint; v_ronda bigint; v_envio bigint;
+begin
+  if exists (select 1 from envios where capitan = 'No registrado') then
+    raise exception 'El historial ya fue importado. No se ejecutó nada.';
+  end if;
+  select id into v_hoja from s13_hojas where cerrada_en is null order by id desc limit 1;
 
-/* Registro */
-.reg{max-width:420px;margin:28px auto 0;display:grid;gap:14px}
-.reg p{margin:0 0 6px;font-size:17px;font-weight:600}
-label{display:grid;gap:6px;font-size:14px;font-weight:700}
-input[type=text],input[type=date]{height:50px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
-input:focus{border-color:var(--or);outline:none}
-.btn{height:50px;padding:0 24px;border:0;border-radius:14px;background:var(--or);color:#fff;font-weight:700;font-size:16px}
-.btn.ghost{background:transparent;border:1.5px solid var(--or);color:var(--or)}
-.btn:disabled{opacity:.45;cursor:default}
-.err{min-height:20px;margin:0;font-size:14px;color:var(--er)}
+  -- Tarjeta 01 · ronda 1
+  select id into v_t from tarjetas where numero = '01';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-05', '2026-09-05', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-05', '2026-09-05 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitacion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Santo Antônio, 235' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'não trabalha mais' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Ida tronoloni bozi, 500' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitación en el buzon' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Praça 8 de Maio de 1965, 16' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitacion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Pedro Fioretti, 265' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitacion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'João Colino, 119' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitacion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dona Primitiva Vianco, 244' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitacion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Natanael Tito Salmon, 206' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitacion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Natanael Tito Salmon, 75' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitacion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Natanael Tito Salmon, 150' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 02 · ronda 1
+  select id into v_t from tarjetas where numero = '02';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-05', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-05', '2026-09-05 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación de la asemblea com la recepcionista para que se la entreguen al Doctor.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av dos Autonomista, 2621' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no dejamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av dos Autonomista, 2435A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No lo encontramos. Dejamos la invitación. Confirmar si se ha mudado.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Salém Bechara, 74' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación de la asemblea com lo companero de trabajo para que se la entreguen al cocinero.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av dos Autonomistas, 2175' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-21', '2026-09-21 12:11:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Nadie supo informar si hay extranjero' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Narciso Sturlini, 186' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Narciso Sturtini, 302' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Narciso Sturtini, 486' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 02 · ronda 2
+  select id into v_t from tarjetas where numero = '02';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-11-03', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-11-03', '2026-11-03 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av dos Autonomista, 2621' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hay extranjeros que trabajan por terceros, pero no tienen contacto con recepción' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av dos Autonomista, 2435A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Salém Bechara, 74' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se hablo y dejó una atalaya' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av dos Autonomistas, 2175' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hay una señora de limpiaza en el hospital que trabaja de MADRUGADA, y dia viene otro no, casi no tienen contacto los compañeros' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Narciso Sturlini, 186' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó publicación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Narciso Sturtini, 302' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se le dejó publicación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Narciso Sturtini, 486' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'No hay' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Lucianinho Meli, 262' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 03 · ronda 1
+  select id into v_t from tarjetas where numero = '03';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-12', '2026-09-12', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'acepto la invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Dr. Mariano Jatathy Marcondes Ferraz, 455' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación/buzón' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Virginia Crivilari, 62' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación/buzón' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Virgínia Crivilari, 22' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'acepto invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antônio Agú, 377' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'acepto invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av Marechal Rondon, 199' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 03 · ronda 2
+  select id into v_t from tarjetas where numero = '03';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-30', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-30', '2026-09-30 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antônio Agú, 377' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 03 · ronda 3
+  select id into v_t from tarjetas where numero = '03';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-11-24', '2026-11-24', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-11-24', '2026-11-24 12:30:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Dr. Mariano Jatathy Marcondes Ferraz, 455' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Virginia Crivilari, 62' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'nadie atendio' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Virgínia Crivilari, 22' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antônio Agú, 377' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av Marechal Rondon, 199' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 04 · ronda 1
+  select id into v_t from tarjetas where numero = '04';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-15', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-15', '2026-09-15 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'No encontramos la dirección' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dona Primitiva Vianco, (frente al número 22)' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dr. Jaime Regalo Pereira, 15' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antonio bernardo coutinho, 44' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antônio Bernardo Coutinho, 80' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dona Primitiva Vianco, 400' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-21', '2026-09-21 12:11:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antônio Agu, 48' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dona Primitiva Vianco, 780' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 05 · ronda 1
+  select id into v_t from tarjetas where numero = '05';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-15', '2026-09-15', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-15', '2026-09-15 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Erasmo Braga, 205' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Zuma de Sá Fernandes, 360' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Erasmo Braga, 1029' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Sebastião Tirador Fernandes, 215' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Manoel Rodrigues, 69' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Rovais, 60' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Rovais, 62' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Rovais, 162' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua João Batista de Araújo, 8' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 05 · ronda 2
+  select id into v_t from tarjetas where numero = '05';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-12-01', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-12-01', '2026-12-01 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Erasmo Braga, 205' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Zuma de Sá Fernandes, 360' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'estudio de Dudu' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Erasmo Braga, 1029' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'L' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Sebastião Tirador Fernandes, 215' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Rovais, 60' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Rovais, 62' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Rovais, 162' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua João Batista de Araújo, 8' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 06 · ronda 1
+  select id into v_t from tarjetas where numero = '06';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-01', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-01', '2026-10-01 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Agenor Domingues de Siqueira, 182' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Hildebrando de Lima, 712' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'convidada' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Hildebrando de Lima, 842' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no hay hispano' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Diogo Antônio Feijó, 1066' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'convidada' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Lirio, 309' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 06 · ronda 2
+  select id into v_t from tarjetas where numero = '06';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-03', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-03', '2026-10-03 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'después de las 11h' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Açucena, 540' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Professor José de Azevedo Minhoto, 418' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 07 · ronda 1
+  select id into v_t from tarjetas where numero = '07';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-19', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-19', '2026-09-19 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Lilás, 110' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Había extranjero en el comércio pero no hay mas' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Maria Quintina dos Santos, 30' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'confirmado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua María Quintina dos Santos, 53/61' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'confirmado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua José Antonio Algusto, 219' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Elza Fagundes Moraes, 237' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'volver por lá tarde' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Elza Fagundes Moraes, 550' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'escuela' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Cedro, 121' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'No quiso atender. No 6sabemos si es extranjero.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Gen. Newton Estilac Leal, 1777' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'cerrado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Pedro Pinho, 841' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Pedro Pinho, 375' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 07 · ronda 2
+  select id into v_t from tarjetas where numero = '07';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-01', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-01', '2026-10-01 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Elza Fagundes Moraes, 237' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se le invito' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Elza Fagundes Moraes, 550' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Cerrado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Cedro, 121' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Es 1777 A casa a la izquierda, no Atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Gen. Newton Estilac Leal, 1777' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No hay nadie' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Pedro Pinho, 841' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'jueves esta de folga' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Pedro Pinho, 375' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitada' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Princesa Isabel, 156' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no Atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Maria Vitalina de Oliveira, 204' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no Atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Maria Vitalina de Oliveira, 174' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 10 · ronda 1
+  select id into v_t from tarjetas where numero = '10';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-17', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-17', '2026-09-17 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Francisco Leonel dos Santos, 46' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Madre Tereza Grillo Michel, 13' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no hay, pero dijeron que había en la casa 351, pero no logramos hablar' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Campo Grande, 361' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Campo Grande, 8A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dijeron que sé mudó' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. João Batista Mascarenhas de Moraes, 883' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dijeron que no hay extranjeros' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antonio Russo frente al 851' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos carta con invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Imperador Montezuma, 183' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dijeron que no hay más extranjeros' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua José Ermírio de Morães, 404/348' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 10 · ronda 2
+  select id into v_t from tarjetas where numero = '10';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-11-21', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-11-21', '2026-11-21 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Francisco Leonel dos Santos, 46' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se le dejó una revista' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Madre Tereza Grillo Michel, 13' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no hay, pero dijeron que había en la casa 351, pero no logramos hablar / se le dejó una carta en el 351' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Campo Grande, 361' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se le dejó una revista' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Campo Grande, 8A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Estaba cerrado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Santiago Rodilha, 60' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Trabajan hasta las 2PM' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Benedito Alves Turibio, 435' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Confirmado/ no estaban en casa' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eduardo Carlos de França Turibio, 307' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 11 · ronda 1
+  select id into v_t from tarjetas where numero = '11';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-30', '2026-09-30', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-30', '2026-09-30 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Santo Antônio, 2263' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablqmo' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Natal Martineto, 171' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Laranjal Paulista, 66' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Lucianinho Meli, 65' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablamos⁵⁴' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Rubens do Amaral, 59' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Tv. Oswald de Andrade, 10' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'nadie contesto' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Santo Antônio, 2719' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Casper Líbero, 257' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 11 · ronda 2
+  select id into v_t from tarjetas where numero = '11';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-11-12', '2026-11-12', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-11-12', '2026-11-12 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó tratado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Santo Antônio, 2263' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Natal Martineto, 171' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Laranjal Paulista, 66' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Estaba cerrado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Lucianinho Meli, 65' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dice que la esposa esta desde choca acá, no quizo llamarla' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Rubens do Amaral, 59' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Tv. Oswald de Andrade, 10' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Santo Antônio, 2719' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dijo que no hay extranjero' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Casper Líbero, 257' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 12 · ronda 1
+  select id into v_t from tarjetas where numero = '12';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-05', '2026-09-12', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-05', '2026-09-05 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Abrimos revisita' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antonio Rinaldi, 308' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:11:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'cambió de casa' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Avenida Benedito Lopes da Silva, 290' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio Carlos Costa, 616' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'puedes ser que trabaja en MAS ENVIO LOGISTICA, porque en la casa arriba dice que no hay hispanos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antonio Carlos Costa, 749' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dono Dice que no Trabaja mas allá' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio Carlos Costa, 760' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'estabelecimento comercial cerrado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio Carlos Costa, 922' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'estabelecimento comercial cerrado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antonio Carlos Costa, 1086' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación seamos felices' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antonio Rinaldi, 290' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 12 · ronda 2
+  select id into v_t from tarjetas where numero = '12';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-12', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos carta con invitación en la caja' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antonio Rinaldi, 308' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-30', '2026-09-30 12:21:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no hay extranjero en la tienda tambien' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antonio Carlos Costa, 749' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dijo que no trabaja más' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio Carlos Costa, 760' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antonio Carlos Costa, 1086' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 12 · ronda 3
+  select id into v_t from tarjetas where numero = '12';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-30', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-30', '2026-09-30 12:30:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antonio Rinaldi, 308' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 13 · ronda 1
+  select id into v_t from tarjetas where numero = '13';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-03', '2026-10-03', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-03', '2026-10-03 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se le invito a la reunión' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Visc. de Nova Granada, 212' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No encontramos la casa' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Álvaro Alvin, 28/307' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Si atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Juan cabrerizo, 165' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Professor Henrique Morise, 153' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Carlos Rossetti, 73' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendio' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Nilo peçanha, 130' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Lourenço Carleto, 193' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 14 · ronda 1
+  select id into v_t from tarjetas where numero = '14';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-12', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Puímos la invitación en el buzon' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Vicente Cecilio, 207 casa 2' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Puímos la invitación en el buzon' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Silvio Gava, 268' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Puímos la invitación en el buzon' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Cesar Mischi, 46' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Puímos la invitación en el buzon' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Flora, 1200' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'no encontramos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Circular, 72' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'no encontramos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Saturno, 19' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-19', '2026-09-19 12:11:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'En verdad es la casa 43 (dejamos invitación )' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Treze de setembro, al lado del 174' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Treze de Setembro, 32' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Treze de setembro, 311' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos carta con inv.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Viela Santiago Rodrigues da Luz, 16' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 15 · ronda 1
+  select id into v_t from tarjetas where numero = '15';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-03', '2026-10-03', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-03', '2026-10-03 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Estrela, 91' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Vinte e Sete de Janeiro, 265' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Novo osasco, 1486' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitados' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Valdemar Ramos da Silva, 03' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitados' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Doutor Bento Vidal, 447' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 15 · ronda 2
+  select id into v_t from tarjetas where numero = '15';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-11-28', '2026-11-28', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-11-28', '2026-11-28 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se abrió estudio (Alcides)' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Estrela, 91' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se le dejó publicación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Vinte e Sete de Janeiro, 265' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No tienen contacto con la persona que trabaja ahí' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Novo osasco, 1486' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se abrió estudio' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Valdemar Ramos da Silva, 03' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Doutor Bento Vidal, 447' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 16 · ronda 1
+  select id into v_t from tarjetas where numero = '16';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-11-28', '2026-11-28', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-11-28', '2026-11-28 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'La persona hispanohablante ya no está' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Newton Espirito Santo Ayres, 291' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No nos atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Novo Osasco, 810' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 17 · ronda 1
+  select id into v_t from tarjetas where numero = '17';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-19', '2026-09-19', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-19', '2026-09-19 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Sérgio Jaquard Cavalheiro, 53' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Prestes Maia, 956' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dr. Ilarino Juliano, 6' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos carta con invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Santa Amélia, 141' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 19 · ronda 1
+  select id into v_t from tarjetas where numero = '19';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-03', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-03', '2026-10-03 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No encontramos el número.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 12' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No encontramos la gente.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 370' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua João Tertuliano Raposo, 8' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 20 · ronda 1
+  select id into v_t from tarjetas where numero = '20';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-12', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Genoveva Soares Moreira, 105' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Genoveva Soares Moreira, 106' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Valmir Pinto de Almeida, 131' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Joichi Yamaji, 306' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Avelino Bras, 86' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-19', '2026-09-19 12:11:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'entregue invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Estrada das Hortências, 113' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'no vive hispano' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Ida Rebelato Garcia,106' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Antônio Coutinho Neto, 16/63' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Manuel de Souza e Silva, 127' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no encontrado el numero' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Genoveva Soares Moreira, 30' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'entrega invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Joichi Yamaji, 261' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'cerrado de mañana' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Joichi Yamaji, 255' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Avelino Bras, 64' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Avelino Bras, 20' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 21 · ronda 1
+  select id into v_t from tarjetas where numero = '21';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-02', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-02', '2026-10-02 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No existe ningún hispanoparlante' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Agostinho Navarro, 700' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendieron' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Agostinho Navarro 675' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No salió nadie' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Jonas Górgono dos Santos, 266' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No salió nadie' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Jonas Gorgona, 158/150' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No salió nadie' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Orlando Vilas Boas, 03A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hablaron. Casa de abajo a la derecha.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Agostinho Navarro, 420' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 22 · ronda 1
+  select id into v_t from tarjetas where numero = '22';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-12', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Pernambucana, cerca del 113' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Doze de Outubro, Casa A11' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, '*sacar; no hay hispanohablantes' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Perseu Abromo 91' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Maringá, 96' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Apóstolo Mateus, 87' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Profeta Zacarias, 69' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 22 · ronda 2
+  select id into v_t from tarjetas where numero = '22';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-02', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-02', '2026-10-02 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Agostinho Navarro, 73' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Es la dentista, sale a comer 12 am' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Piauiense, 29' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'atendio' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Doze de Outubro, Casa A11' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'nadie' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Maringá, 96' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Apóstolo Mateus, 87' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'nadie' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Profeta Zacarias, 69' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 23 · ronda 1
+  select id into v_t from tarjetas where numero = '23';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-31', '2026-10-31', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-31', '2026-10-31 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se hablo' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Piedade Coiado García Arcos, 50' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejo invitacion de reunion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Helio Domingos, 188' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejo invitacion de reunion' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Helio Domingos, 189' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No hay hispanos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Santiago Rodilha, 1025' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 24 · ronda 1
+  select id into v_t from tarjetas where numero = '24';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-19', '2026-09-19', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-19', '2026-09-19 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos un carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Associação Portuguesa de Desportos, 295' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos una carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Circular, (Viela Santiago Rodrigues da Luz, 16)' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'están de vacaciones, dejamosnl la invitación.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Circular, 183' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'el hispano salió del trabajo' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua João de Andrade, 1500' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Ipiranga, 269' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Ipiranga, 49' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'se llama David el extranjero' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. João de Andrade, 1113' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua José Ermínio Moraes, 404' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eupidio Marcelino do Nascimento, 65' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. João de Andrade, 153' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 25 · ronda 1
+  select id into v_t from tarjetas where numero = '25';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-12', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Urano, 5' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Dias, 81' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Cambió la tienda; misma calle, pero ahora en el número 216' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Gabriel de Carvalho, 171/175' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Pedro Alexandrino Soares, 207' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Pedro Alexandrino Soares, 439' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'Trabaja solo por la mañana' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Kenkiti Shimomoto, 1678' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 26 · ronda 1
+  select id into v_t from tarjetas where numero = '26';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-06', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-06', '2026-10-06 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua José Fabiano Rodrigues ,14' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablamos y dejemos publicación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Silvério Sasso, 400' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua José Fabiano Rodrigues, 30' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Travessa José Copertino Saraiva, 39' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no quizo atender' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Silvério Sasso 159' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Confirmado não tem estrangeiro' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Silvério Sasso, 49' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Benedito Soares Fernandes, 35' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Matilde Paizer, 144' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 27 · ronda 1
+  select id into v_t from tarjetas where numero = '27';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-08', '2026-09-08', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-08', '2026-09-08 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'não encontramos o número' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Nico Branco, 264' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Tomáz, 224' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Raul Torres, 148' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Moema, 57' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Moema, 64' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'na banca não tem ninguém' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eva Terpins, Frente al 242' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eva terpins, 15' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Leão Machado, 100' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 27 · ronda 2
+  select id into v_t from tarjetas where numero = '27';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-03', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-03', '2026-10-03 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Tomáz, 224' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Raul Torres, 148' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Moema, 57' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Moema, 64' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eva terpins, 15' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, null from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Leão Machado, 100' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 27 · ronda 3
+  select id into v_t from tarjetas where numero = '27';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-11-21', '2026-11-21', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-11-21', '2026-11-21 12:30:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No encontramos el numero' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Nico Branco, 264' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua André Tomáz, 224' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Raul Torres, 148' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Moema, 57' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No atendió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Moema, 64' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Estaba cerrado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eva Terpins, Frente al 242' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se habló' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eva terpins, 15' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Esta de folga (sabado)' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Leão Machado, 100' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 29 · ronda 1
+  select id into v_t from tarjetas where numero = '29';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-12', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-12', '2026-09-12 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Visc. de Nova Granada, 3029' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Lourenço Dalto, 97' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, false, 'Trabaja en la tarde, no pudimos contactar' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Humberto de Campos, 311' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua General Nelson Braga Moreira, 237' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se le entrego la invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Joaquim Felix Ribeiro, 371' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Luis Ferrari, 12' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 30 · ronda 1
+  select id into v_t from tarjetas where numero = '30';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-09', '2026-09-09', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-09', '2026-09-09 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'estaba de vacaciones' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Tenente Angelo Casagrande, 371/377' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos una carta en manos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Benedito Alves Turíbio, 529A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos la invitación' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Benedito Alves Turíbio, 474' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos una carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Eduardo Carlos de França Turíbio, 395' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejó una invitación del salón' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Benedito Alves Turibio, 435' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos una carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Benedito Alves Turíbio, 505' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos una carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Argemiro Sátiro, 46 - Bandeiras' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 32 · ronda 1
+  select id into v_t from tarjetas where numero = '32';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-10', '2026-10-20', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-10', '2026-10-10 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no estaba' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Carlos de Laet, 36' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no estaba' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua César Ladeira, 38' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No estaba' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Elfrida carvalho Soares, 12' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'estaba ocupado' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 952' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No estaba' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 878' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Atendió muy bien /Bruna dejo su contacto' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 793' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'nos Atendió bien' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Cacilda Becker, 120' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no estaba' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dr. Armando Anjo Correa Filho, 78' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-20', '2026-10-20 12:11:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no estaba' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Mário Barreto, 91' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 32 · ronda 2
+  select id into v_t from tarjetas where numero = '32';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-31', '2026-10-31', true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-31', '2026-10-31 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos la publicación de estudio en manos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Carlos de Laet, 36' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Es nuestro hermana' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua César Ladeira, 38' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'cambio de casa' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Mário Barreto, 91' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos la publicación de estudio en manos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Elfrida carvalho Soares, 12' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos la publicación de estudio en manos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 952' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'probable que Cambió' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 878' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'no estaba, estará disponible por la mañana dejamos publicacion de estudio al comercio' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Sarah Veloso, 793' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos la publicación de estudio en manos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Cacilda Becker, 120' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'dejamos una carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Dr. Armando Anjo Correa Filho, 78' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 33 · ronda 1
+  select id into v_t from tarjetas where numero = '33';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-08', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-08', '2026-10-08 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Ya no vive mas' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio C Costa, 749' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Ya no hay espanohablante' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio C Costa, 616' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se habló, vive en vargem grande, se me puede invitar a la asamblea, el número es 417 es una peluqueria' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Caetano de Campos, 414' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-10', '2026-10-10 12:11:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No encontramos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Maria Delfina do espírito santo, 120' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'No trabaja mas.' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Analice Sakatauskas, 32' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 34 · ronda 1
+  select id into v_t from tarjetas where numero = '34';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-09-19', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-09-19', '2026-09-19 12:10:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dijeron que no hay extranjero' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio Carlos Costa, 1315' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos en el buzón' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Damião de Gois, 3A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Hablamos' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Armando de Arruda Pereira, 267' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos en el buzón l' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Armando Arruda Pereira, 344' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Dejamos carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Analice Sakatauskas, 1004' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
+  -- Tarjeta 34 · ronda 2
+  select id into v_t from tarjetas where numero = '34';
+  if v_t is not null then
+    insert into rondas (tarjeta_id, hoja_id, capitan_asignado, fecha_asignada, fecha_completada, completada) values (v_t, v_hoja, 'No registrado', '2026-10-15', null, true) returning id into v_ronda;
+    insert into envios (ronda_id, capitan, fecha, enviado_en) values (v_ronda, 'No registrado', '2026-10-15', '2026-10-15 12:20:00-03') returning id into v_envio;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Esta de folga (jueves)' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Antônio Carlos Costa, 1315' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se hablo' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Damião de Gois, 3A' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se hablo' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Armando de Arruda Pereira, 267' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejo carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Rua Armando Arruda Pereira, 344' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejo carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Analice Sakatauskas, 1189' and not d.eliminado limit 1 on conflict do nothing;
+    insert into envio_items (envio_id, direccion_id, direccion_texto, orden, hecho, observacion) select v_envio, d.id, d.direccion, d.orden, true, 'Se dejo carta' from direcciones d where d.tarjeta_id = v_t and d.direccion = 'Av. Analice Sakatauskas, 1004' and not d.eliminado limit 1 on conflict do nothing;
+  end if;
 
-/* Trabajo */
-.top{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;justify-content:space-between}
-.who{display:inline-flex;gap:8px;align-items:center;padding:6px 12px;border-radius:999px;background:var(--or2);font-size:14px;font-weight:600}
-.map{margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.map span{color:var(--mut);font-size:15px}
-.maplink{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 18px;border-radius:12px;background:var(--or2);color:var(--or);font-weight:700;text-decoration:none}
-.maplink:hover{background:var(--or3)}
-.info{margin-top:14px;padding:10px 14px;border-radius:12px;font-size:14px;background:var(--wab);color:var(--wa)}
-.info.lock{background:var(--erb);color:var(--er)}
-.prog{margin:18px 0 8px;display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mut)}
-.bar{flex:1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}
-.bar i{display:block;height:100%;background:var(--or);border-radius:9px;transition:width .25s}
+  -- Status actualizados según los documentos
+  update direcciones set status = 'confirmado' where direccion = 'Rua Santa Amélia, 141' and status = 'no_confirmado' and tarjeta_id = (select id from tarjetas where numero = '17');
+  update direcciones set status = 'confirmado' where direccion = 'Av. Benedito Alves Turíbio, 529A' and status = 'no_confirmado' and tarjeta_id = (select id from tarjetas where numero = '30');
 
-.card{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th{background:var(--or);color:#fff;font-size:13px;font-weight:700;text-align:left;padding:10px 12px}
-td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:middle}
-th.c,td.c{text-align:center;width:72px}
-td.dir{font-weight:700}
-td.nt{font-size:13px;color:var(--mut)}
-.tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
-.tag.confirmado{background:var(--okb);color:var(--ok)}
-.tag.no_confirmado{background:var(--wab);color:var(--wa)}
-.chk{width:28px;height:28px;accent-color:var(--or);cursor:pointer}
-td input[type=text]{width:100%;height:40px;font-size:15px;padding:0 10px;border-radius:10px}
-tr.off td{opacity:.42}tr.off td.dir{text-decoration:line-through}
-tr.done td.dir{color:var(--mut)}
-
-/* Historial */
-.list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
-.list button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:left;font-weight:700}
-.list button:hover{border-color:var(--or)}
-.list small{color:var(--mut);font-weight:600}
-.vacio{padding:18px;border:1.5px dashed var(--line);border-radius:14px;color:var(--mut)}
-.acts{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
-
-/* Mensajes */
-.msg{max-width:440px;margin:40px auto 0;text-align:center}
-.msg .ic{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:var(--or2);color:var(--or)}
-.msg.ok .ic{background:var(--okb);color:var(--ok)}
-.msg p{color:var(--mut)}
-
-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line)}
-nav .in{max-width:860px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr}
-nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px 14px;border:0;background:transparent;color:var(--mut);font-size:13px;font-weight:700}
-nav button.on,nav button:hover{color:var(--or)}
-nav svg{width:26px;height:26px}
-.dlg{position:fixed;inset:0;z-index:9;background:rgb(0 0 0 / .35);display:none;align-items:flex-end;justify-content:center;padding:16px}
-.dlg.open{display:flex}
-.sheet{width:100%;max-width:420px;background:var(--card);border-radius:20px;padding:22px}
-.sheet h3{margin:0 0 18px;font-size:18px;line-height:1.3}
-.row{display:flex;gap:10px}.row .btn{flex:1}
-.hide{display:none!important}
-
-@media(min-width:760px){.dlg{align-items:center}}
-@media(max-width:600px){
-  table,tbody{display:block}thead{display:none}
-  tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 14px;border-top:1px solid var(--line)}
-  tbody tr:first-child{border-top:0}
-  td{padding:0;border:0}
-  td.dir{grid-column:1;grid-row:1}
-  td.nt{grid-column:1;grid-row:2}td.nt:empty{display:none}
-  td.st{grid-column:1;grid-row:3}
-  td.c{grid-column:2;grid-row:1/4;width:auto;align-self:center}
-  td.ob{grid-column:1/3;grid-row:4}
-  .chk{width:34px;height:34px}
-}
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
-</style>
-</head>
-<body>
-<div class="app">
-  <header><div class="hd"><h1>Territorio</h1><p id="cong">…</p></div></header>
-  <main id="main"><p class="lead">Cargando tarjeta…</p></main>
-</div>
-
-<nav id="nav" class="hide" aria-label="Acciones"><div class="in">
-  <button id="nHist">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-    Historial
-  </button>
-  <button id="nSend">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
-    Enviar datos
-  </button>
-</div></nav>
-
-<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dT">
-  <div class="sheet">
-    <h3 id="dT">¿Está seguro de que desea enviar la información?</h3>
-    <div class="row"><button class="btn ghost" id="dNo">Cancelar</button><button class="btn" id="dYes">Enviar</button></div>
-  </div>
-</div>
-
-<script>
-{
-  // ================== CONFIGURACIÓN ==================
-  // Pegar aquí los datos de Supabase (Project Settings > API). Vacío = modo demostración.
-  const SUPABASE_URL = 'https://aavdbbekuqvlycuiixab.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_quIBCqKSANQa8wjBjFFWag_uqlVguEN';   // clave "anon public"
-  // ===================================================
-
-  const DEMO = !SUPABASE_URL;
-  const $ = id => document.getElementById(id);
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-  const fmt = f => f ? f.split('-').reverse().join('/') : '';
-  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
-
-  const enlace = new URLSearchParams(location.search).get('t') || 'demo';
-  let sesion; try { sesion = sessionStorage.getItem('ses_' + enlace) || uuid(); sessionStorage.setItem('ses_' + enlace, sesion); } catch { sesion = uuid(); }
-
-  // ---------- Acceso a datos ----------
-  const rpc = async (fn, args) => {
-    if (DEMO) return demo[fn](args);
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-      method: 'POST', keepalive: fn === 'tarjeta_liberar',
-      // Sirve tanto para la clave nueva (sb_publishable_...) como para la antigua "anon" (eyJ...)
-      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(SUPABASE_KEY.startsWith('eyJ') ? { Authorization: `Bearer ${SUPABASE_KEY}` } : {}) },
-      body: JSON.stringify(args)
-    });
-    if (r.status === 400 && fn === 'tarjeta_abrir') return { estado: 'no_existe' };   // código del enlace inválido
-    if (!r.ok) throw new Error('Error de conexión (' + r.status + ')');
-    const txt = await r.text(); return txt ? JSON.parse(txt) : null;
-  };
-
-  // Datos de demostración (en memoria, imitan al servidor)
-  const D = {
-    tarjeta: { numero: '01', nombre: 'Estándar', mapa: 'https://www.google.com/maps/d/' },
-    dirs: [
-      { id: 1, direccion: 'Rua Ejemplo, 100', nota: 'Casa de arriba, portón gris', status: 'confirmado' },
-      { id: 2, direccion: 'Rua Ejemplo, 215 (casa 2)', status: 'no_confirmado' },
-      { id: 3, direccion: 'Av. Ejemplo, 48', status: 'confirmado' }
-    ],
-    envios: [
-      { id: 2, capitan: 'Capitán de ejemplo', fecha: '2026-11-21', items: [
-        { id: 1, direccion: 'Rua Ejemplo, 100', hecho: true, observacion: 'Habló con la familia' },
-        { id: 9, direccion: 'Rua Antigua, 12', hecho: true, observacion: 'Se mudaron' },
-        { id: 3, direccion: 'Av. Ejemplo, 48', hecho: false, observacion: '' } ] },
-      { id: 1, capitan: 'Otro capitán', fecha: '2026-10-17', items: [
-        { id: 1, direccion: 'Rua Ejemplo, 100', hecho: true, observacion: '' },
-        { id: 9, direccion: 'Rua Antigua, 12', hecho: false, observacion: 'No estaba' } ] }
-    ],
-    ultimo: null
-  };
-  const vigente = id => D.dirs.some(d => d.id === id);
-  const demo = {
-    tarjeta_abrir: () => ({ estado: 'ok', congregacion: 'Español Osasco Sur', tarjeta: D.tarjeta, continuacion: !!D.ultimo,
-      direcciones: D.dirs.map(d => { const i = D.ultimo?.items.find(x => x.id === d.id); return { ...d, hecho: i?.hecho || false, observacion: i?.observacion || '' }; }) }),
-    tarjeta_registrar: () => ({ estado: 'ok' }),
-    tarjeta_enviar: a => {
-      const items = D.dirs.map(d => { const x = a.p_items.find(i => i.id === d.id) || {}; return { id: d.id, direccion: d.direccion, hecho: !!x.hecho, observacion: x.observacion || '' }; });
-      const e = { id: Date.now(), capitan: a.p_capitan, fecha: a.p_fecha, items }; D.envios.unshift(e);
-      const h = items.filter(i => i.hecho).length, c = h === items.length;
-      D.ultimo = c ? null : e;
-      return { estado: c ? 'completa' : 'incompleta', hechos: h, total: items.length };
-    },
-    tarjeta_liberar: () => null,
-    tarjeta_mantener: () => ({ estado: 'ok' }),
-    tarjeta_historial: () => D.envios.slice(0, 6).map(({ id, capitan, fecha }) => ({ id, capitan, fecha })),
-    tarjeta_historial_detalle: a => (D.envios.find(e => e.id === a.p_envio)?.items || []).map(i => ({ ...i, vigente: vigente(i.id) })),
-    tarjeta_historial_editar: a => {
-      const e = D.envios.find(x => x.id === a.p_envio);
-      a.p_items.forEach(x => { const i = e.items.find(y => y.id === x.id); if (i && vigente(i.id)) { i.hecho = x.hecho; i.observacion = x.observacion; } });
-      return { estado: 'ok' };
-    }
-  };
-
-  // ---------- Estado ----------
-  const S = { data: null, capitan: '', fecha: '', rows: [], soloLectura: false, vista: 'trabajo', hist: null };
-  const main = $('main'), nav = $('nav');
-  const icon = p => `<div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg></div>`;
-  const demoNote = () => DEMO ? '<p class="demo">Modo demostración: los datos son ficticios y no se guardan.</p>' : '';
-  const titulo = () => `Tarjeta ${esc(S.data.tarjeta.numero)} – ${esc(S.data.tarjeta.nombre)}`;
-  const tagTxt = { confirmado: 'Confirmado', no_confirmado: 'No confirmado' };
-
-  const mensaje = (cls, ic, h, p) => {
-    nav.classList.add('hide');
-    main.innerHTML = `${demoNote()}<div class="msg ${cls}">${icon(ic)}<h2>${h}</h2><p>${p}</p></div>`;
-  };
-
-  // ---------- Pantallas ----------
-  const pantallaRegistro = () => {
-    nav.classList.add('hide');
-    main.innerHTML = `${demoNote()}<h2>${titulo()}</h2>
-      <form class="reg" id="fReg" novalidate>
-        <p>Por favor, ingrese el nombre del capitán responsable de esta tarjeta y la fecha.</p>
-        <label>Nombre<input type="text" id="iNom" autocomplete="name" required></label>
-        <label>Fecha<input type="date" id="iFec" value="${hoy()}" required></label>
-        <p class="err" id="eReg" role="alert"></p>
-        <button class="btn" id="bOk">OK</button>
-      </form>`;
-    $('iNom').focus();
-    $('fReg').addEventListener('submit', async e => {
-      e.preventDefault();
-      const nom = $('iNom').value.trim(), fec = $('iFec').value;
-      if (!nom || !fec) { $('eReg').textContent = 'Complete el nombre y la fecha.'; return; }
-      $('bOk').disabled = true;
-      try {
-        const r = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: nom, p_fecha: fec });
-        if (r.estado === 'en_uso') { S.soloLectura = true; return pantallaTrabajo(); }
-        if (r.estado !== 'ok') return estadoNoOk(r.estado);
-        S.capitan = nom; S.fecha = fec; pantallaTrabajo();
-      } catch (err) { $('eReg').textContent = err.message; $('bOk').disabled = false; }
-    });
-  };
-
-  const filas = (rows, editable) => rows.map((d, i) => `
-    <tr class="${d.vigente === false ? 'off' : ''} ${d.hecho ? 'done' : ''}">
-      <td class="dir">${esc(d.direccion)}</td>
-      <td class="nt">${esc(d.nota)}</td>
-      <td class="st">${d.status ? `<span class="tag ${esc(d.status)}">${tagTxt[d.status] || ''}</span>` : (d.vigente === false ? '<span class="tag">Ya no está</span>' : '')}</td>
-      <td class="c"><input type="checkbox" class="chk" data-i="${i}" aria-label="Hecho: ${esc(d.direccion)}" ${d.hecho ? 'checked' : ''} ${editable && d.vigente !== false ? '' : 'disabled'}></td>
-      <td class="ob">${editable && d.vigente !== false
-        ? `<input type="text" data-o="${i}" value="${esc(d.observacion)}" placeholder="Observación" aria-label="Observación: ${esc(d.direccion)}">`
-        : esc(d.observacion)}</td>
-    </tr>`).join('');
-
-  const tabla = (rows, editable) => `<div class="card"><table>
-      <thead><tr><th>Dirección</th><th>Nota</th><th>Status</th><th class="c">Hecho</th><th>Observación</th></tr></thead>
-      <tbody>${filas(rows, editable) || '<tr><td colspan="5">Esta tarjeta no tiene direcciones.</td></tr>'}</tbody></table></div>`;
-
-  const enlazar = (rows, onChange) => {
-    main.querySelectorAll('.chk').forEach(c => c.addEventListener('change', () => { rows[c.dataset.i].hecho = c.checked; c.closest('tr').classList.toggle('done', c.checked); onChange && onChange(); }));
-    main.querySelectorAll('[data-o]').forEach(o => o.addEventListener('input', () => { rows[o.dataset.o].observacion = o.value; }));
-  };
-
-  const progreso = () => {
-    const h = S.rows.filter(r => r.hecho).length, t = S.rows.length;
-    const p = $('prog'); if (!p) return;
-    p.querySelector('span').textContent = `${h} de ${t} hechas`;
-    p.querySelector('i').style.width = (t ? h / t * 100 : 0) + '%';
-  };
-
-  const pantallaTrabajo = () => {
-    S.vista = 'trabajo';
-    const ed = !S.soloLectura;
-    const mapa = S.data.tarjeta.mapa
-      ? `<a class="maplink" href="${esc(S.data.tarjeta.mapa)}" target="_blank" rel="noopener">
-           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Abrir mapa</a>`
-      : '<em>Mapa aún no disponible.</em>';
-    main.innerHTML = `${demoNote()}
-      <div class="top"><h2>${titulo()}</h2>${ed ? `<span class="who">${esc(S.capitan)} · ${fmt(S.fecha)}</span>` : ''}</div>
-      <div class="map"><span>Acceda al mapa aquí:</span>${mapa}</div>
-      ${S.soloLectura ? '<div class="info lock">Esta tarjeta está siendo utilizada por otro capitán. Puede consultarla, pero no editarla.</div>'
-        : S.data.continuacion ? '<div class="info">Esta tarjeta quedó incompleta. Continúe desde donde la dejó el capitán anterior.</div>' : ''}
-      <div class="prog" id="prog"><span></span><div class="bar"><i></i></div></div>
-      ${tabla(S.rows, ed)}`;
-    enlazar(S.rows, progreso); progreso();
-    nav.classList.remove('hide');
-    $('nSend').classList.toggle('hide', !ed);
-    $('nHist').classList.remove('on');
-  };
-
-  const pantallaHistorial = async () => {
-    S.vista = 'historial';
-    $('nHist').classList.add('on');
-    main.innerHTML = `${demoNote()}<h2>Historial</h2><p class="lead">Últimas 6 veces que se trabajó esta tarjeta.</p><ul class="list" id="hl"><li class="vacio">Cargando…</li></ul>
-      <div class="acts"><button class="btn ghost" id="bVolver">Volver</button></div>`;
-    $('bVolver').addEventListener('click', pantallaTrabajo);
-    const h = await rpc('tarjeta_historial', { p_enlace: enlace });
-    $('hl').innerHTML = h.length
-      ? h.map(e => `<li><button data-id="${esc(e.id)}"><span>${esc(e.capitan)} <small>(${fmt(e.fecha)})</small></span>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button></li>`).join('')
-      : '<li class="vacio">Todavía no hay registros de esta tarjeta.</li>';
-    $('hl').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-      const e = h.find(x => String(x.id) === b.dataset.id); detalle(e, false);
-    }));
-  };
-
-  const detalle = async (e, editando) => {
-    const rows = editando ? S.hist : await rpc('tarjeta_historial_detalle', { p_enlace: enlace, p_envio: e.id });
-    S.hist = rows;
-    const puede = !S.soloLectura;
-    main.innerHTML = `${demoNote()}<div class="top"><h2>${esc(e.capitan)} <span style="color:var(--mut)">(${fmt(e.fecha)})</span></h2></div>
-      <p class="lead">${editando ? 'Editando esta tabla. Las direcciones que ya no existen no se pueden editar.' : 'Tabla de ese día. Las direcciones que ya no existen aparecen apagadas.'}</p>
-      <div style="margin-top:16px">${tabla(rows, editando)}</div>
-      <p class="err" id="eDet" role="alert"></p>
-      <div class="acts">
-        <button class="btn ghost" id="bVol">Volver</button>
-        ${editando ? '<button class="btn" id="bGuardar">Guardar</button>'
-          : puede ? `<button class="btn ghost" id="bEd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Editar</button>` : ''}
-      </div>`;
-    enlazar(rows);
-    $('bVol').addEventListener('click', editando ? () => detalle(e, false) : pantallaTrabajo);
-    $('bEd')?.addEventListener('click', () => detalle(e, true));
-    $('bGuardar')?.addEventListener('click', async () => {
-      const r = await rpc('tarjeta_historial_editar', { p_enlace: enlace, p_sesion: sesion, p_envio: e.id,
-        p_items: rows.filter(x => x.vigente !== false).map(x => ({ id: x.id, hecho: x.hecho, observacion: x.observacion })) });
-      if (r.estado === 'ok') detalle(e, false); else $('eDet').textContent = 'No se pudo guardar. Vuelva a abrir la tarjeta e inténtelo de nuevo.';
-    });
-  };
-
-  const estadoNoOk = estado => {
-    if (estado === 'no_existe') return mensaje('', '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.01"/>', 'Enlace no válido', 'Este enlace no corresponde a ninguna tarjeta. Pida un nuevo enlace al capitán de su grupo.');
-    return mensaje('', '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 'Tarjeta no disponible', 'Esta tarjeta no está disponible en este momento. Si cree que es un error, avise al capitán de su grupo.');
-  };
-
-  // ---------- Enviar ----------
-  const dlg = $('dlg');
-  $('nSend').addEventListener('click', () => { if (S.vista !== 'trabajo') pantallaTrabajo(); dlg.classList.add('open'); $('dYes').focus(); });
-  $('dNo').addEventListener('click', () => dlg.classList.remove('open'));
-  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.classList.remove('open'); });
-  $('dYes').addEventListener('click', async () => {
-    $('dYes').disabled = true;
-    try {
-      const r = await rpc('tarjeta_enviar', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha,
-        p_items: S.rows.map(x => ({ id: x.id, hecho: x.hecho, observacion: x.observacion })) });
-      dlg.classList.remove('open'); enviado = true;
-      if (r.estado === 'completa') mensaje('ok', '<path d="M20 6 9 17l-5-5"/>', '¡Tarjeta completada!', 'Gracias. La información se envió correctamente.');
-      else if (r.estado === 'incompleta') mensaje('', '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>', 'Información enviada', `Se marcaron ${r.hechos} de ${r.total} direcciones. La tarjeta queda pendiente: quien abra este enlace podrá continuar desde aquí.`);
-      else { enviado = false; estadoNoOk(r.estado); }
-    } catch (err) { alertar(err.message); }
-    $('dYes').disabled = false;
-  });
-  const alertar = t => { dlg.classList.remove('open'); main.insertAdjacentHTML('afterbegin', `<p class="info lock">${esc(t)}</p>`); };
-
-  $('nHist').addEventListener('click', () => pantallaHistorial().catch(err => alertar(err.message)));
-
-  // Al cerrar la página sin enviar, la tarjeta se libera
-  let enviado = false;
-  addEventListener('pagehide', () => { if (!enviado && S.capitan && !DEMO) rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {}); });
-
-  // ---------- Inactividad: la tarjeta queda "en uso" solo mientras la página está abierta ----------
-  const INACTIVO_MS = 5 * 60 * 1000;
-  let ocultaDesde = null, expirada = false;
-  const activa = () => S.capitan && !S.soloLectura && !enviado && !expirada;
-  const expirar = () => {
-    expirada = true;
-    rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {});
-    dlg.classList.remove('open');
-    mensaje('', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'Sesión expirada',
-      'Por inactividad, la tarjeta se liberó. Haga clic de nuevo en el enlace para continuar.<br><br><button class="btn" onclick="location.reload()">Abrir de nuevo</button>');
-  };
-  const mantener = async () => {
-    if (!activa() || document.visibilityState !== 'visible') return;
-    try { const r = await rpc('tarjeta_mantener', { p_enlace: enlace, p_sesion: sesion }); if (r && r.estado !== 'ok') expirar(); } catch {}
-  };
-  setInterval(mantener, 60 * 1000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { ocultaDesde = Date.now(); return; }
-    if (activa() && ocultaDesde && Date.now() - ocultaDesde > INACTIVO_MS) expirar(); else mantener();
-    ocultaDesde = null;
-  });
-
-  // ---------- Inicio ----------
-  (async () => {
-    try {
-      if (!DEMO && enlace === 'demo') return estadoNoOk('no_existe');   // abierto sin ?t=código
-      const r = await rpc('tarjeta_abrir', { p_enlace: enlace, p_sesion: sesion });
-      $('cong').textContent = r.congregacion || '';
-      if (r.estado !== 'ok' && r.estado !== 'en_uso') return estadoNoOk(r.estado);
-      S.data = r; S.rows = r.direcciones.map(d => ({ ...d }));
-      document.title = `Territorio · Tarjeta ${r.tarjeta.numero}`;
-      if (r.estado === 'en_uso') { S.soloLectura = true; pantallaTrabajo(); }
-      else if (r.capitan) {
-        // Ronda ya iniciada: se continúa sin pedir nombre y fecha
-        const g = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: r.capitan, p_fecha: hoy() });
-        if (g.estado === 'en_uso') { S.soloLectura = true; return pantallaTrabajo(); }
-        if (g.estado !== 'ok') return estadoNoOk(g.estado);
-        S.capitan = r.capitan; S.fecha = hoy(); pantallaTrabajo();
-      }
-      else pantallaRegistro();
-    } catch (err) {
-      mensaje('', '<path d="M1 1l22 22M16.7 16.7A8 8 0 0 1 5 12M9 5a8 8 0 0 1 10 7"/>', 'Sin conexión', 'No se pudo cargar la tarjeta. Revise su conexión a internet e inténtelo de nuevo.');
-    }
-  })();
-}
-</script>
-</body>
-</html>
+  -- LGPD: quita nacionalidad y otros datos personales de las observaciones del Registro
+  update direcciones set observacion = 'Doctor' where direccion = 'Av. Hilário Pereira de Souza, 406 (Torre 1 - Conjunto 1109)';
+  update direcciones set observacion = 'Indicaron un hispanohablante' where direccion = 'Av. Sarah Veloso, 370';
+  update direcciones set observacion = 'Bar / Un hispanohablante frecuenta el local' where direccion = 'Av. Analice Sakatauskas, 232';
+  update direcciones set observacion = 'Portón Café Pequeño' where direccion = 'Rua Doze de Outubro, 11A';
+  update direcciones set observacion = 'Casa 3' where direccion = 'Rua Jonas Gorgona dos Santos, 420';
+  update direcciones set observacion = 'Padaria Pão Bom' where direccion = 'Av. Benedito Alves Turibio, 435';
+  update direcciones set observacion = 'Atacadão Vila Yolanda / Trabaja en caja' where direccion = 'Rua Humberto de Campos, 311';
+  update direcciones set observacion = 'Shopping Empresarial Primitiva / Joie''s Coffe' where direccion = 'Rua Dona Primitiva Vianco, 244';
+  update direcciones set observacion = null where direccion = 'Rua Lirio, 309';
+  update direcciones set observacion = 'Supermercado Lopes' where direccion = 'Rua Elza Fagundes Moraes, 550';
+  update direcciones set observacion = null where direccion = 'Rua Tomé de Souza, 183';
+  update direcciones set observacion = null where direccion = 'Rua Pedro Moraes de Almeida, 335';
+  update direcciones set observacion = null where direccion = 'Rua Maria da Gloria, 30';
+  update direcciones set observacion = null where direccion = 'Rua Armando Arruda Pereira, 344';
+  update direcciones set observacion = null where direccion = 'Rua Flor de Amora, 325';
+  update direcciones set observacion = 'Casa da Scooter' where direccion = 'Av. Diogo Antônio Feijó, 1066';
+  update direcciones set observacion = 'Próximo da Borracharia' where direccion = 'Rua Agostinho Navarro, 73';
+  update direcciones set observacion = 'Salón de Belleza' where direccion = 'Rua María Quintina dos Santos, 53/61';
+  update direcciones set observacion = null where direccion = 'Rua Flor de Amora, 246';
+  update direcciones set observacion = null where direccion = 'Rua Manoel Rodrigues, 69';
+  update direcciones set observacion = null where direccion = 'Rua Silvio Gava, 268';
+  update direcciones set observacion = 'Taller / Cierra a las 18:30' where direccion = 'Dr. Mariano Jatathy Marcondes Ferraz, 455';
+  update direcciones set observacion = null where direccion = 'Rua João Batista de Araújo, 8';
+  update direcciones set observacion = 'Taller' where direccion = 'Rua Antonio Rinaldi, 290';
+  update direcciones set observacion = 'Confirmar si hay más hispanos' where direccion = 'Rua João Mirassol, 88';
+end $$;
