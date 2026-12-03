@@ -197,6 +197,7 @@ td.hist{min-width:240px;white-space:normal}
   .bar>select{flex:1 1 140px}.search{flex:1 1 100%}}
 html,body{max-width:100%;overflow-x:hidden}
 #lmap{height:380px;border-radius:16px;border:1px solid var(--line);z-index:0}
+.maplegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:13px;color:var(--mut)}.maplegend span{display:inline-flex;align-items:center;gap:6px}.maplegend i{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #bbb}.maplegend i.ln{width:20px;height:4px;border:0;border-radius:2px;box-shadow:none;background:linear-gradient(90deg,#E8590C,#2E7DD7)}
 .mframe{width:100%;height:340px;border:1px solid var(--line);border-radius:16px;margin-top:12px;background:var(--soft)}
 .tin{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .tin .inp{flex:1 1 160px}
@@ -262,6 +263,9 @@ html,body{max-width:100%;overflow-x:hidden}
   const HOY = hoyISO();
   const iso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   const letra = n => n >= 1 && n <= 26 ? String.fromCharCode(64 + n) : (n ?? '');
+  // Coordenadas del punto de encuentro (guardadas en maps_url como ...query=lat,lng)
+  const ptLL = p => { const m = (p && p.maps_url || '').match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/); return m ? [+m[1], +m[2]] : null; };
+  const esEsp = n => /^[CE]/i.test(String(n || ''));   // tarjetas de clínicas / escuelas
   const COL = ['#E8590C','#2E7DD7','#1F9D6B','#C2410C','#7C5CDB','#D23F7E','#0E9AA7','#8A6400','#5B8C2A','#B42318','#3B5BA5','#9C6B3E','#E0A200','#6D28D9','#0F766E','#BE185D'];
   const STN = { confirmado: 'Confirmado', no_confirmado: 'No confirmado', no_quiere_visitas: 'No quiere visitas', sacado: 'Sacado' };
   const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -515,7 +519,9 @@ html,body{max-width:100%;overflow-x:hidden}
     const info = new Map(todas.map(t => [t.id, infoT(t)]));
     const lista = todas.filter(t => !T.fst || (T.fst === 'en_uso' ? info.get(t.id).uso : info.get(t.id).st === T.fst));
     const ACC = { enviar: ['Enviar', ''], eliminar: [punto ? 'Quitar del punto' : 'Eliminar', 'r'], resetear: ['Resetear', 'r'] };
+    const pll = punto && ptLL(punto);
     main.innerHTML = `<h2>${esc(titulo)}</h2>
+      ${punto && (punto.direccion || pll) ? `<p class="lead">${esc(punto.direccion || '')}${pll ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${pll[0]},${pll[1]}" target="_blank" rel="noopener">Abrir en Google Maps</a>` : ''}</p>` : ''}
       ${T.modo ? `<div class="selbar" style="margin-top:16px"><b>${T.chosen.size} seleccionada(s)</b><button class="btn g s" id="all">Seleccionar todas</button><button class="btn g s" id="none">Deseleccionar todas</button>
           <button class="btn g s" id="cnl">Cancelar</button><button class="btn ${ACC[T.modo][1]} s" id="act">${ACC[T.modo][0]}</button></div>`
         : `<div class="bar">${punto ? '<button class="btn" id="agr">＋ Agregar tarjeta</button>' : '<button class="btn" id="nt">＋ Nueva tarjeta</button>'}
@@ -624,10 +630,10 @@ html,body{max-width:100%;overflow-x:hidden}
           <p class="lead">Puntos de encuentro cercanos: ${pts.length ? esc(pts.join(' · ')) : '—'}</p>
           <h3>Mapa (My Maps)</h3>
           ${mid ? `<iframe class="mframe" src="https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mid)}" loading="lazy" title="Mapa de la tarjeta"></iframe>
-                <div class="maplinks"><a href="https://www.google.com/maps/d/edit?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Editar en My Maps</a></div>`
+                <div class="maplinks">${E.mapa && E.mapa !== E.embed ? `<a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir ruta en Google Maps</a>` : ''}<a href="https://www.google.com/maps/d/viewer?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Abrir en My Maps</a><a href="https://www.google.com/maps/d/edit?mid=${encodeURIComponent(mid)}" target="_blank" rel="noopener">Editar en My Maps</a></div>`
               : E.mapa ? `<div class="empty">Para ver el mapa aquí, pegue abajo el enlace de My Maps (el que contiene "mid="). <a href="${esc(E.mapa)}" target="_blank" rel="noopener">Abrir mapa actual</a></div>`
               : `<div class="empty">Esta tarjeta todavía no tiene mapa. <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Crear mapa en My Maps</a> y pegue el enlace abajo.</div>`}
-          <label style="margin-top:12px">Enlace para los publicadores (corto, abre la app en el celular)<input class="inp" id="eM" value="${esc(E.mapa)}" placeholder="https://maps.app.goo.gl/..."></label>
+          <label style="margin-top:12px">Enlace para los publicadores (ruta de Google Maps, abre la app en el celular)<input class="inp" id="eM" value="${esc(E.mapa)}" placeholder="https://www.google.com/maps/dir/?api=1&..."></label>
           <label style="margin-top:10px">Enlace de My Maps para ver el mapa aquí (contiene "mid=")<input class="inp" id="eE" value="${esc(E.embed)}" placeholder="https://www.google.com/maps/d/edit?mid=..."></label>
           <div class="bar" style="margin:8px 0 0"><button class="btn g s" id="eMb">Actualizar mapa</button></div>
           <h3>Direcciones (arrastre o use las flechas para cambiar el orden)</h3>
@@ -887,9 +893,13 @@ html,body{max-width:100%;overflow-x:hidden}
   //  DATOS
   // =====================================================================
   let lmap = null;
+  const MAPA_GENERAL = '12mz3VQq70gJaNOa7skRPBERPhTA4dh4';
+  // Rutas dibujadas en My Maps (polilínea codificada de Google, precisión 5)
+  const RUTAS = {"01":["xornClzn|GvMEuAxC|@kBf@VPKQJg@Wl@uDYAX@UfCpDKoDzNkAk@w@lB`@Ra@Sv@mBkFeC"],"02":["p_tnCbcq|GcB]}@m@sBDoH}@iC`B}AHkEwBwA}A}HhHsCe^dC}G~HhDDKz@eC}HaD`BaFOb@|Al@CLmAjD}Ai@pA}DjH`Df@f@"],"03":["rftnCnao|GlCsLl@uAl@Nm@O^cArKV^vDq@dDKtBDnCb@lAk@^i@Ru@wG}JEqS_BIXHYcAKcB`J~Bp@rB}JgLs@ImLq@uFFu@zA_DdAc@Fg@"],"04":["hhunC`}m|GfAcG?qBSc@}ChIwEtJiDViIS_@Di@t@M|@`AD^xBb@d@`IL^vDq@dDKtBDnCb@lAh@o@t@eD~@qBNaJfGDlGhELf@yAp@BXlBDp@Xn@rAKpAJqAo@sAq@YiBAG]rCo@xJMxAZ"],"05":["jvqnCvpv|GbORFgFvBDByDiATHoBhCaEsA?iCjChCkCrA?cClDObC_CK}BkAkBiCpBsBUOTZqBfBkAs@wAyD"],"06":["turnCx_n|GU|@lB|@pD{GhCgJlEqQ@}@cA}HcDtLwNsO{Y`^mDoDoG~HxLlMcIuIaC~BbBrM{@nBO|BPt@f@^r@Fh@InCiBtCJgBlHl@Rm@SfBmHhDXwE|QXbA~E|AkDbH"],"07":["`xvnC|jl|G`CbByAjCgJqGoBzCfCfBqCoB}BpCxAlAVv@Ar@jA\\fFbEqHkG[xG{CRiAyDgAl@sI{G~@mBbD|BrA_@"],"08":["pjvnCdgl|GbBjAFXjAsBSgA]Sk@~@j@_Ag@_@dAr@\\a@f@GKkAn@Io@H{@s@tEaD{A`AaH{EIMz@gBo@e@s@Oc@~@u@@{A_Cs@mBQ?Ka@d@MSy@"],"09":["v{xnCl_p|G}@xBwCd@sBWwFgBlEeHfHaFa@}EaH?~@iBqAwArCoDSSoFxBdAqC|FmDl@d@|G]UmJ_AdAB|@{Bx@Q`@e@S}AL"],"10":["rwynC`bo|GLbCn@CV`@|B@DjA|AdGSb@iAn@Nh@fFiCtJeCk@fC@pBh@zBjAU_@kCLgB~@{AzA`@Fa@OcA{AsDrDW|AvBfC`GBf@vIpBrCdAfBQ|ArA"],"11":["n`unC`qo|GByApHFEaAD`ArDBq@gFxEtFXHl@k@m@j@YIyEuFr@rF|A`BnAd@kCxAMnANiCc@gD~BvBdEd@@j@gE`DOn@LhAfCjC~NfGeB`ByHuC"],"12":["dkunCpnp|GkFdInBFfG_Dp@BtBhEgAxD~AbAv@Fx@c@Ns@nDk@cAtBm@hC}AZcAGmGcDG`A`@pB{EiCoMIuApCaHKMdDo@EbFxT\\]|@eDCcDLc@"],"13":["fosnCpwr|GBj@oQdAdAbUyIs@TyEnHv@?RtBTNxCaCPmJw@e@LHr@b@p@xC^Z^ZbE"],"14":["fesnCjer|Gj@ET~EcQbAg@aMeLl@f@`MUHTCD~@o@zMcIi@NuCOtCtBLkAtQ_Mh\\fFwL"],"15":["lbwnCtto|G_BiA[zBMAwGuEoCh@gAfCEn@uF~@Wm@zEgE}E~D{Al@GVTLdPmCt@@`@VVlABpDQPyADqEfE"],"16":["lmvnCp_q|GjBqEKWoJsD|BgAy@g@`A^DQ|LlEYz@Pe@jHnC"],"17":["x_tnC`ks|GgJa@eEZEz@t@XpEj@tHVEpAp@B?`A_ShARpEcFT[cH"],"18":["p}snCfwr|GpYiCjAdBe@q@iAvD`EpHfA|@`APH`EcLl@GcCc@Db@EFlCaOr@`Os@VvI{F\\QwE~FOLhE_Kn@"],"19":["b_vnCzfr|Gb@fE}Ez@~@tK_A~A~@_BnBWNDb@rDc@sDdE~CIPrBxAH^UjBo@JgD`CSU`C{DmDxF`Fz@hH`CpAIdDaAzAZcCrCm@tBl@uBm@K}E^yH?BkAeBYgBwAlDRmDSwAoAsCdE"],"20":["~lwnCn|p|G{BQn@oB`@Da@E`F{MlAuB`CTaCUp@wAwE}CtCjBxA\\x@Fm@E`AoBxJtCj@ZE|B`Ct@"],"21":["nlsnChpt|GzE[gCmEeLv@`@xIrQaAZfBoCxAnCyAh@pBjD|HDt@U|@g@f@wEpC}AhCuHS}@T"],"22":["|iwnCfar|GXsAzC~@{AfEuZsJKp@rCb@x@vGgBR{Cy@OzAiA@J^KfEFo@f@ZjB`DhFMnAfGrChGf@mLlADV`@Wa@mAEZgLb@TdDzCjAdT"],"23":["`}unCzgu|G}Cl@mD{@@wAfAuDzC_ArLsJmHcFiAuAaAjAcBbFyCfE\\xBKvAU|Bu@b@qAOkFsFe@wSdCiDyBjCKd@mEwBUDBfBCgBs@V_BvAoC~Gk@b@kA?"],"24":["`axnCntq|GwAzEjB~Cr@PnEkOrAv@_@dB~B`BdAyApARdHFpKbEtCBpD|@lKxAYlDaA?cCkAuHaAqAp@gCQaPnC"],"25":["nownCdet|GO|AuBhCeBp@Sz@R{@dBq@tBiCXqB|Di@?{@M_AsNuF`LxE~@bA|EwDfH|@v@ZxBIv@fIyAaOaHiJ_CiBhJuH"],"26":["xwxnCryr|Ga@OI^JbE{AbFbBlRjCwAjBY^B_@dB|B}LbD~@f@v@AZ^PCeEXi@a@Gm@gAv@lBCrCWNiAoB{CMkEpCwAZq@oIrC{B"],"27":["nuvnCpru|GQe@uGyCVu@~Cc@vCcD`Ah@aAi@vAaBhBd@jC_CwAdGNnEf@~AcFbDJ\\a@|@_AbGmBbCKpBvB}@cCn^tACj@yHzBwCj@If@`@~FK"],"28":["~|wnC~nu|GpCwBu@sA?]~@[`AcDuAi@tAh@aAdDrAnDu@n@fAcAx@qIm@kC?}@f@eA|@s@"],"29":["pi{nCr{q|GpAGzAy@j@FlHvKuDpI_A~@_D`@}GLgCsAwIrBf@fEoAbLhAiJDmB_ByHoAzG{AUVkBWjBzATnA{GgA{EFqBuAgFuCkDuBOsEqGeB}DqEmApElA~CjGfGoDdD_Ft@cFMYgBu@uA}Bs@\\g@I"],"30":["nmynCtut|GoAh@nBvEb@IfIhC[iCrBf@aAsFt@eDbAyAzCoAe@cDgCcExAzBcJvDLb@OHeBa@mDeHl@s@z@]pATsAY_A}B"],"31":["rkynC`uv|Gn@eDpD~@{AdIrA\\ZqA"],"32":["|}ynCtdu|GOiBUS[nGLnDaA`BsAjH{EkAzEjAiEbUvHfBa@zB`@{BnBf@|@[lFiLbAFdCzBdDrAz@GUOb@sC"],"33":["vsxnC|}u|GfATf@uH]wCn@QB_@iAiC}D}EfAU~@fAzBcBtBe@FVZI"],"34":["fs{nCdps|GdFhBbE{@JVw@iBgBRfBSg@aBlB_AIR"],"35":["~a{nCb{s|GeAdBfAnKrB?nFdAhCWGaAdFWHhAIiAt@JkCK~@|HvCnGpHq@q@oGqAWe@oAvIiCtDP@NAObCiALfApHs@"],"36":["ti|nCxqq|G[XuHuBiA`A`DjKzJ~IjHmHuBM|DyDmCGlCF|B{Bj@vAmBnBzAuAPg@cAmBeAMm@iA`AyBnCMhIxOcFrIU`Dm@zAaFg@CrB"]};
+  const decPoly = s => { const out = []; let i = 0, la = 0, lo = 0; while (i < s.length) { for (const k of [0, 1]) { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lo += d; else la += d; } out.push([la / 1e5, lo / 1e5]); } return out; };
   const datos = async () => {
     cargando();
-    const [dirs, tjs] = await Promise.all([q(sb.from('direcciones_lista').select('*')), cargarTarjetas()]);
+    const [dirs, tjs, pts0] = await Promise.all([q(sb.from('direcciones_lista').select('*')), cargarTarjetas(), q(sb.from('puntos_encuentro').select('*').order('nombre'))]);
     const cnt = s => dirs.filter(d => d.status === s).length, tot = dirs.length || 1;
     const st = [['confirmado','#1f9d55'],['no_confirmado','#e0a200'],['no_quiere_visitas','#c2410c'],['sacado','#d92d20']].map(([s, c]) => ({ s, c, n: cnt(s) }));
     let a = 0; const arcs = st.map(x => { const r = 60, L = 2 * Math.PI * r, len = x.n / tot * L, el = `<circle r="${r}" cx="85" cy="85" fill="none" stroke="${x.c}" stroke-width="26" stroke-dasharray="${len} ${L - len}" stroke-dashoffset="${-a}" transform="rotate(-90 85 85)"/>`; a += len; return el; }).join('');
@@ -899,7 +909,10 @@ html,body{max-width:100%;overflow-x:hidden}
     main.innerHTML = `<p class="print-only">DATOS DEL TERRITORIO · ${esc(CFG.nombre_congregacion)} · ${fmt(HOY)}</p>
       <div class="bar noprint" style="justify-content:space-between;margin-top:0"><h2>Datos del territorio</h2><button class="btn q" id="xp">Exportar datos (PDF)</button></div>
       <div id="lmap" style="margin-top:14px"></div>
-      <div class="maplinks noprint"><a href="https://www.google.com/maps/place/Osasco,+SP" target="_blank" rel="noopener">Abrir en Google Maps</a><a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Editar en My Maps</a></div>
+      <div class="maplegend"><span><i class="ln"></i>Ruta de la tarjeta</span><span><i style="background:#E8590C"></i>Dirección (color de la tarjeta)</span><span><i style="background:#fff;border-color:#333"></i>Clínicas y escuelas</span><span><i style="background:#111"></i>Punto de encuentro</span></div>
+      <div class="maplinks noprint"><a href="https://www.google.com/maps/d/viewer?mid=${MAPA_GENERAL}" target="_blank" rel="noopener">Abrir mapa general (My Maps)</a><a href="https://www.google.com/maps/d/edit?mid=${MAPA_GENERAL}" target="_blank" rel="noopener">Editar en My Maps</a></div>
+      <h3>Puntos de encuentro</h3>
+      <ul class="list">${pts0.map(p => { const ll = ptLL(p); return `<li><div class="item" style="cursor:default"><span class="badge" style="background:#111;color:#fff">●</span><span class="t"><b>${esc(p.nombre)}</b><small>${esc(p.direccion || '')}</small></span>${ll ? `<a class="btn g s noprint" href="https://www.google.com/maps/search/?api=1&query=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div></li>`; }).join('') || '<li class="empty">Todavía no hay puntos de encuentro.</li>'}</ul>
       ${sinCoord.length ? `<div class="selbar noprint" style="margin-top:12px"><b>${sinCoord.length} dirección(es) todavía sin ubicación en el mapa.</b><button class="btn s" id="geo">Ubicar en el mapa</button></div>` : ''}
       <details style="margin-top:12px"><summary class="hint" style="cursor:pointer;margin:0">Ver colores de las tarjetas</summary>
         <div class="legend" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-top:10px">${tjs.map(t => `<div><i style="background:${colorDe(tjs, t.id)}"></i>T-${esc(t.numero)} ${esc(t.nombre)}</div>`).join('')}</div></details>
@@ -916,10 +929,21 @@ html,body{max-width:100%;overflow-x:hidden}
     if (window.L) {
       if (lmap) { lmap.remove(); lmap = null; }
       lmap = L.map('lmap').setView([-23.5325, -46.7917], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(lmap);
+      // Base clara, parecida al "Atlas simple" del mapa general
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap' }).addTo(lmap);
+      // Rutas de cada tarjeta
+      tjs.forEach(t => (RUTAS[t.numero] || []).forEach(enc => L.polyline(decPoly(enc), { color: colorDe(tjs, t.id), weight: 4, opacity: .8 })
+        .bindTooltip(`Ruta T-${esc(t.numero)}`, { sticky: true }).addTo(lmap)));
       const pts = dirs.filter(d => d.lat != null && d.lng != null && d.status !== 'sacado');
-      pts.forEach(d => L.circleMarker([d.lat, d.lng], { radius: 7, color: '#fff', weight: 2, fillColor: colorDe(tjs, d.tarjeta_id), fillOpacity: 1 })
-        .bindPopup(`<b>T-${esc(d.tarjeta_numero || '—')}</b> · ${esc(d.direccion)}<br><a href="https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}" target="_blank" rel="noopener">Abrir en Google Maps</a>`).addTo(lmap));
+      const letras = {}; tjs.forEach(t => dirs.filter(d => d.tarjeta_id === t.id && d.status !== 'sacado').sort((a, b) => (a.orden || 0) - (b.orden || 0)).forEach((d, i) => letras[d.id] = letra(i + 1)));
+      pts.forEach(d => { const esp = esEsp(d.tarjeta_numero), t = tjs.find(x => x.id === d.tarjeta_id);
+        L.circleMarker([d.lat, d.lng], { radius: 6, color: esp ? '#333' : '#fff', weight: 2, fillColor: esp ? '#fff' : colorDe(tjs, d.tarjeta_id), fillOpacity: 1 })
+        .bindPopup(`<b>T-${esc(d.tarjeta_numero || '—')}${letras[d.id] ? ' · ' + letras[d.id] : ''}</b><br>${esc(d.direccion)}<br><a href="https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}" target="_blank" rel="noopener">Abrir en Google Maps</a>${t && t.mymaps_url ? ` · <a href="${esc(t.mymaps_url)}" target="_blank" rel="noopener">Ruta de la tarjeta</a>` : ''}`).addTo(lmap); });
+      // Puntos de encuentro (negro)
+      pts0.forEach(p => { const ll = ptLL(p); if (!ll) return;
+        L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#111', fillOpacity: 1 })
+          .bindPopup(`<b>${esc(p.nombre)}</b>${p.direccion ? '<br>' + esc(p.direccion) : ''}<br><a href="https://www.google.com/maps/search/?api=1&query=${ll[0]},${ll[1]}" target="_blank" rel="noopener">Abrir en Google Maps</a>`).addTo(lmap); });
+      if (pts.length) setTimeout(() => { lmap.invalidateSize(); lmap.fitBounds(pts.map(d => [d.lat, d.lng]), { padding: [20, 20], maxZoom: 16 }); }, 200);
       if (pts.length) lmap.fitBounds(pts.map(d => [d.lat, d.lng]), { padding: [30, 30], maxZoom: 16 });
     } else $('lmap').innerHTML = '<div class="empty" style="height:100%">No se pudo cargar el mapa.</div>';
     if ($('geo')) $('geo').onclick = () => geocodificar(sinCoord);
