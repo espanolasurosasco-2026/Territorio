@@ -106,7 +106,7 @@ tr.sel td{background:var(--or2)!important}
 .ev em{font-style:normal;font-weight:600;color:var(--mut)}
 .st{flex:none;width:14px;height:14px}
 .today-list li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-.today-list b{flex:1}.today-list .ultv{display:block;font-weight:500;font-size:12px;color:var(--mut);margin-top:2px}
+.today-list b{flex:1}.today-list .ultv{display:block;font-weight:400;font-size:11px;color:var(--mut);opacity:.85;margin-top:2px}
 @media(max-width:600px){.cal button{min-height:64px;padding:4px}.ev em{display:none}.ev{font-size:10.5px;padding:1px 3px}}
 
 /* S-13 */
@@ -727,16 +727,16 @@ html,body{max-width:100%;overflow-x:hidden}
   const elegirProg = (evs, accion) => {
     const items = evs.map((e, i) => ({ id: i, numero: e.tarjeta_numero, nombre: e.tarjeta_nombre }));
     const env = accion === 'enviar';
-    open(`<h3>${env ? 'Enviar tarjetas' : 'Eliminar de la programación'}</h3>
+    open(`<h3>${env ? 'Enviar tarjetas' : 'Borrar programación'}</h3>
       ${checklist(items, [], it => { const e = evs[it.id]; return (e.fecha !== HOY ? fmtc(e.fecha) + ' · ' : '') + (e.hora ? e.hora.slice(0, 5) : ''); })}
-      <div class="row"><button class="btn g" data-x>Cancelar</button><button class="btn ${env ? '' : 'r'}" data-ok>${env ? 'Enviar' : 'Eliminar'}</button></div>`);
+      <div class="row"><button class="btn g" data-x>Cancelar</button><button class="btn ${env ? '' : 'r'}" data-ok>${env ? 'Enviar' : 'Borrar'}</button></div>`);
     const elegidas = enlazarChecklist();
     sheet.querySelector('[data-x]').onclick = close;
     sheet.querySelector('[data-ok]').onclick = () => {
       const sel = elegidas().map(i => evs[i]); if (!sel.length) return toast('Seleccione al menos una tarjeta', false);
       if (env) return enviar(sel.map(e => P.tjs.find(t => t.id === e.tarjeta_id)).filter(Boolean));
       const nom = sel.map(e => 'T-' + e.tarjeta_numero).join(', ');
-      confirmar(`¿Está seguro de que desea quitar ${sel.length === 1 ? 'la tarjeta ' + nom : 'las tarjetas ' + nom} de la programación?`, 'Eliminar', async () => {
+      confirmar(`¿Está seguro de que desea quitar ${sel.length === 1 ? 'la tarjeta ' + nom : 'las tarjetas ' + nom} de la programación?`, 'Borrar', async () => {
         await q(sb.from('programacion').delete().in('id', sel.map(e => e.id))); toast('Quitada(s) de la programación'); programacion(); }, true);
     };
   };
@@ -762,7 +762,7 @@ html,body{max-width:100%;overflow-x:hidden}
       <p class="hint">${stIcon('completo')} completa &nbsp; ${stIcon('incompleto')} incompleta &nbsp; ${stIcon('no_hecho')} no hecha · Toque un día para programar.</p>
       <h3>Hoy</h3>
       <ul class="list today-list">${P.hoy.map(e => `<li><b>Tarjeta ${esc(e.tarjeta_numero)} – ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}</li>`).join('') || '<li class="empty">No hay tarjetas programadas para hoy.</li>'}</ul>
-      ${P.hoy.length ? '<div class="bar"><button class="btn" id="eh">Enviar</button><button class="btn r" id="xh">Eliminar</button></div>' : ''}`;
+      ${P.hoy.length ? '<div class="bar"><button class="btn" id="eh">Enviar</button><button class="btn r" id="xh">Borrar programación</button></div>' : ''}`;
     $('pm').onclick = () => { if (--P.m < 0) { P.m = 11; P.y--; } programacion(); };
     $('nm').onclick = () => { if (++P.m > 11) { P.m = 0; P.y++; } programacion(); };
     $('mm').onclick = selMes;
@@ -787,15 +787,13 @@ html,body{max-width:100%;overflow-x:hidden}
   const dia = f => {
     const evs = P.prog.filter(p => p.fecha === f), pn = id => P.puntos.find(p => p.id === id)?.nombre || '';
     open(`<div class="row" style="align-items:center"><h3 style="flex:1">${+f.slice(8)} de ${MES[+f.slice(5, 7) - 1]}</h3><button class="btn s" data-add aria-label="Agregar programación" style="flex:none">＋</button></div>
-      <ul class="list today-list">${evs.map(e => `<li><b>T-${esc(e.tarjeta_numero)} · ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}<button class="del" data-del="${e.id}" aria-label="Quitar">✕</button></li>`).join('') || '<li class="empty">Nada programado para este día.</li>'}</ul>
-      <div class="row"><button class="btn g" data-x>Cerrar</button>${evs.length ? '<button class="btn r" data-d>Eliminar</button><button class="btn" data-s>Enviar</button>' : ''}</div>`);
+      <ul class="list today-list">${evs.map(e => `<li><b>T-${esc(e.tarjeta_numero)} · ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}</li>`).join('') || '<li class="empty">Nada programado para este día.</li>'}</ul>
+      <div class="row"><button class="btn g" data-x>Cerrar</button>${evs.length ? '<button class="btn r" data-d>Borrar programación</button><button class="btn" data-s>Enviar</button>' : ''}</div>`);
     sheet.querySelector('[data-x]').onclick = close;
     const s = sheet.querySelector('[data-s]');
     if (s) s.onclick = () => elegirProg(evs, 'enviar');
     const dd = sheet.querySelector('[data-d]');
     if (dd) dd.onclick = () => elegirProg(evs, 'eliminar');
-    sheet.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirmar('¿Quitar esta tarjeta de la programación del día?', 'Quitar', async () => {
-      await q(sb.from('programacion').delete().eq('id', +b.dataset.del)); toast('Quitada de la programación'); programacion(); }, true));
     sheet.querySelector('[data-add]').onclick = () => nuevaProg(f);
   };
   const nuevaProg = f => {
