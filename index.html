@@ -47,6 +47,8 @@ h3{margin:22px 0 10px;font-size:17px}
 .btn.q{background:var(--or2);color:var(--or)}
 .inp,select{height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
 .inp:focus,select:focus{border-color:var(--or);outline:none}
+.fdate{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--mut);flex:0 1 auto}
+.fdate input{height:46px;padding:0 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-weight:500}
 .search{flex:1 1 260px;display:flex;align-items:center;gap:8px;padding:0 14px;height:46px;border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
 .search input{flex:1;border:0;background:transparent;font-size:16px;outline:none}
 .card{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
@@ -443,7 +445,7 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   // =====================================================================
   //  REGISTRO
   // =====================================================================
-  const R = { q: '', ft: '', fs: '', sel: false, chosen: new Set(), dirs: [], tjs: [], notas: [] };
+  const R = { q: '', ft: '', fs: '', fd: '', fh: '', sel: false, chosen: new Set(), dirs: [], tjs: [], notas: [] };
   // Posición de la tabla (scroll de la página y de la tabla) para volver al mismo lugar después de editar
   const posR = () => { const c = main.querySelector('.card.scroll'); return c ? [window.scrollY, c.scrollTop, c.scrollLeft] : null; };
   const registro = async (recargar = true, pos = null) => {
@@ -452,7 +454,9 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
       [R.dirs, R.tjs, R.notas] = await Promise.all([q(sb.from('direcciones_lista').select('*').order('posicion')), cargarTarjetas(),
         q(sb.from('direcciones_notas').select('*').lte('rn', 6).order('rn'))]);
     }
+    // Filtro por fecha de catastro: desde / hasta (ambas incluidas)
     const rows = R.dirs.filter(d => (!R.ft || String(d.tarjeta_id) === R.ft) && (!R.fs || d.status === R.fs) &&
+      (!R.fd || (d.fecha_cad && d.fecha_cad >= R.fd)) && (!R.fh || (d.fecha_cad && d.fecha_cad <= R.fh)) &&
       (!R.q || `${d.direccion} ${d.observacion || ''} ${d.tarjeta_numero || ''}`.toLowerCase().includes(R.q.toLowerCase())));
     main.innerHTML = `<h2>Registro</h2><p class="lead">${R.dirs.length} direcciones registradas</p>
       <div class="bar"><button class="btn" id="nd">＋ Nueva dirección</button></div>
@@ -460,9 +464,12 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
         <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Buscar dirección, tarjeta u observación" value="${esc(R.q)}" aria-label="Buscar"></label>
         <select id="ft" aria-label="Filtrar por tarjeta"><option value="">Todas las tarjetas</option>${R.tjs.map(t => `<option ${R.ft === String(t.id) ? 'selected' : ''} value="${t.id}">Tarjeta ${esc(t.numero)}</option>`).join('')}</select>
         <select id="fs" aria-label="Filtrar por status"><option value="">Todos los status</option>${Object.keys(STN).map(s => `<option ${R.fs === s ? 'selected' : ''} value="${s}">${STN[s]}</option>`).join('')}</select>
-        ${R.q || R.ft || R.fs ? '<button class="btn g s" id="clr">Limpiar filtros</button>' : ''}
+        <label class="fdate">Fecha cad. desde<input type="date" id="fd" value="${R.fd}"></label>
+        <label class="fdate">hasta<input type="date" id="fh" value="${R.fh}"></label>
+        ${R.q || R.ft || R.fs || R.fd || R.fh ? '<button class="btn g s" id="clr">Limpiar filtros</button>' : ''}
         <button class="btn q s" id="selb">${R.sel ? 'Cancelar selección' : 'Seleccionar'}</button>
       </div>
+      ${R.q || R.ft || R.fs || R.fd || R.fh ? `<p class="hint" style="margin:0 0 8px">${rows.length} dirección(es) encontrada(s)</p>` : ''}
       ${R.sel ? `<div class="selbar"><b>${R.chosen.size} seleccionada(s)</b><button class="btn r s" id="del">Eliminar</button></div>` : ''}
       <div class="card scroll"><table><thead><tr>${R.sel ? '<th></th>' : ''}<th>Posición</th><th>Fecha cad.</th><th>Orden</th><th>Dirección</th><th>Tarjeta</th><th>Status</th><th>Observación</th><th>Historial</th></tr></thead>
       <tbody>${rows.map(d => `<tr data-id="${d.id}" class="${R.chosen.has(d.id) ? 'sel' : ''}">${R.sel ? `<td><input type="checkbox" class="chk" ${R.chosen.has(d.id) ? 'checked' : ''} aria-label="Seleccionar"></td>` : ''}
@@ -475,7 +482,9 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
     $('q').oninput = e => { R.q = e.target.value; const p = e.target.selectionStart; registro(false); const el = $('q'); el.focus(); el.setSelectionRange(p, p); };
     $('ft').onchange = e => { R.ft = e.target.value; registro(false); };
     $('fs').onchange = e => { R.fs = e.target.value; registro(false); };
-    if ($('clr')) $('clr').onclick = () => { R.q = R.ft = R.fs = ''; registro(false); };
+    $('fd').onchange = e => { R.fd = e.target.value; registro(false); };
+    $('fh').onchange = e => { R.fh = e.target.value; registro(false); };
+    if ($('clr')) $('clr').onclick = () => { R.q = R.ft = R.fs = R.fd = R.fh = ''; registro(false); };
     $('selb').onclick = () => { R.sel = !R.sel; R.chosen.clear(); registro(false, posR()); };
     if ($('del')) $('del').onclick = () => {
       if (!R.chosen.size) return toast('Seleccione al menos una dirección', false);
@@ -1121,7 +1130,7 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   // Tocar un ícono de la barra vuelve al inicio de esa pestaña
   const reset = k => {
     close();
-    if (k === 'registro') { R.q = R.ft = R.fs = ''; R.sel = false; R.chosen.clear(); }
+    if (k === 'registro') { R.q = R.ft = R.fs = R.fd = R.fh = ''; R.sel = false; R.chosen.clear(); }
     if (k === 'tarjetas') { T.vista = 'menu'; T.punto = null; T.modo = null; T.fst = ''; T.chosen.clear(); }
     if (k === 'programacion') { P.y = +HOY.slice(0, 4); P.m = +HOY.slice(5, 7) - 1; }
   };
