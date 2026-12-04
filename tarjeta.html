@@ -72,6 +72,7 @@ td.nt{font-size:13px;color:var(--mut)}
 .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
 .tag.confirmado{background:var(--okb);color:var(--ok)}
 .tag.no_confirmado{background:var(--wab);color:var(--wa)}
+.tag.no_quiere_visitas{background:#fde8e7;color:#b42318}
 .chk{width:28px;height:28px;accent-color:var(--or);cursor:pointer}
 td input[type=text]{width:100%;height:40px;font-size:15px;padding:0 10px;border-radius:10px}
 tr.off td{opacity:.42}tr.off td.dir{text-decoration:line-through}
@@ -223,7 +224,7 @@ nav svg{width:26px;height:26px}
   const icon = p => `<div class="ic"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg></div>`;
   const demoNote = () => DEMO ? '<p class="demo">Modo demostración: los datos son ficticios y no se guardan.</p>' : '';
   const titulo = () => `Tarjeta ${esc(S.data.tarjeta.numero)} – ${esc(S.data.tarjeta.nombre)}`;
-  const tagTxt = { confirmado: 'Confirmado', no_confirmado: 'No confirmado' };
+  const tagTxt = { confirmado: 'Confirmado', no_confirmado: 'No confirmado', no_quiere_visitas: 'No quiere visitas' };
 
   const mensaje = (cls, ic, h, p) => {
     nav.classList.add('hide');
