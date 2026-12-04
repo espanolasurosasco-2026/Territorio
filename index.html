@@ -106,7 +106,7 @@ tr.sel td{background:var(--or2)!important}
 .ev em{font-style:normal;font-weight:600;color:var(--mut)}
 .st{flex:none;width:14px;height:14px}
 .today-list li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-.today-list b{flex:1}
+.today-list b{flex:1}.today-list .ultv{display:block;font-weight:500;font-size:12px;color:var(--mut);margin-top:2px}
 @media(max-width:600px){.cal button{min-height:64px;padding:4px}.ev em{display:none}.ev{font-size:10.5px;padding:1px 3px}}
 
 /* S-13 */
@@ -251,8 +251,6 @@ html,body{max-width:100%;overflow-x:hidden}
   // ================== CONFIGURACIÓN ==================
   const SUPABASE_URL = 'https://aavdbbekuqvlycuiixab.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_quIBCqKSANQa8wjBjFFWag_uqlVguEN';   // clave "publishable" o "anon public"
-  // Línea entre tarjetas en el mensaje de WhatsApp: agregue o quite "_" para ajustar el largo
-  const SEPARADOR = '__________________________________';
   // ===================================================
 
   const $ = id => document.getElementById(id);
@@ -316,20 +314,30 @@ html,body{max-width:100%;overflow-x:hidden}
 
   // ---------- Compartir (WhatsApp, etc.) ----------
   // "> " al inicio de cada línea = bloque de cita en WhatsApp (barra lateral)
-  const mensajeWA = t => `📍 *Tarjeta ${t.numero} - _${t.nombre}_*\n\n> _Haga clic en el siguiente enlace_ 👇🏼\n> ${linkT(t)}`;
-  // Todas las tarjetas seleccionadas van en un solo mensaje, separadas por una línea
+  const nombreWA = n => String(n || '').replace(/\s*\/\s*/g, ' / ');
+  const mensajeWA = t => `📍 *Tarjeta ${t.numero}*\n_${nombreWA(t.nombre)}_\n\n> _Haga clic en el siguiente enlace_ 👇🏼\n> ${linkT(t)}`;
+  // Cada tarjeta va en un mensaje propio: se muestra una por una, indicando cuál se está enviando
   const enviar = ts => {
     if (!ts.length) return toast('Seleccione al menos una tarjeta', false);
-    const txt = ts.map(mensajeWA).join('\n' + SEPARADOR + '\n\n');
-    open(`<h3>Enviar ${ts.length > 1 ? ts.length + ' tarjetas' : 'tarjeta'}</h3><div class="msgbox">${esc(txt)}</div>
-      <div class="row" style="flex-wrap:wrap">
-        <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">WhatsApp</a>
-        ${navigator.share ? '<button class="btn q" data-sh>Compartir…</button>' : ''}
-        <button class="btn g" data-c>Copiar</button></div>
-      <button class="btn g" data-x style="border-color:var(--line);color:var(--mut)">Cerrar</button>`);
-    sheet.querySelector('[data-x]').onclick = close;
-    sheet.querySelector('[data-c]').onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('Mensaje copiado'); } catch { toast('No se pudo copiar', false); } };
-    const sh = sheet.querySelector('[data-sh]'); if (sh) sh.onclick = () => navigator.share({ text: txt }).catch(() => {});
+    let i = 0;
+    const paso = () => {
+      const t = ts[i], txt = mensajeWA(t), n = ts.length, ult = i === n - 1;
+      open(`<h3>Enviar Tarjeta ${esc(t.numero)}</h3>${n > 1 ? `<p class="lead" style="margin:-4px 0 8px">${esc(t.nombre)} · <b>${i + 1} de ${n}</b></p>` : ''}
+        <div class="msgbox">${esc(txt)}</div>
+        <div class="row" style="flex-wrap:wrap">
+          <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" data-wa href="https://wa.me/?text=${encodeURIComponent(txt)}">WhatsApp</a>
+          ${navigator.share ? '<button class="btn q" data-sh>Compartir…</button>' : ''}
+          <button class="btn g" data-c>Copiar</button></div>
+        <div class="row">${n > 1 && !ult ? '<button class="btn g" data-n>Siguiente ›</button>' : ''}<button class="btn g" data-x style="border-color:var(--line);color:var(--mut)">${n > 1 && !ult ? 'Terminar' : 'Cerrar'}</button></div>`);
+      const sig = () => { if (ult) return close(); i++; paso(); };
+      sheet.querySelector('[data-x]').onclick = close;
+      const nx = sheet.querySelector('[data-n]'); if (nx) nx.onclick = sig;
+      // Al abrir WhatsApp, la ventana pasa a la próxima tarjeta (o se cierra si era la última)
+      sheet.querySelector('[data-wa]').addEventListener('click', () => setTimeout(sig, 400));
+      sheet.querySelector('[data-c]').onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('Mensaje copiado'); } catch { toast('No se pudo copiar', false); } };
+      const sh = sheet.querySelector('[data-sh]'); if (sh) sh.onclick = () => navigator.share({ text: txt }).then(sig).catch(() => {});
+    };
+    paso();
   };
 
   // ---------- Datos comunes ----------
@@ -402,7 +410,9 @@ html,body{max-width:100%;overflow-x:hidden}
   //  REGISTRO
   // =====================================================================
   const R = { q: '', ft: '', fs: '', sel: false, chosen: new Set(), dirs: [], tjs: [], notas: [] };
-  const registro = async (recargar = true) => {
+  // Posición de la tabla (scroll de la página y de la tabla) para volver al mismo lugar después de editar
+  const posR = () => { const c = main.querySelector('.card.scroll'); return c ? [window.scrollY, c.scrollTop, c.scrollLeft] : null; };
+  const registro = async (recargar = true, pos = null) => {
     if (recargar) {
       cargando();
       [R.dirs, R.tjs, R.notas] = await Promise.all([q(sb.from('direcciones_lista').select('*').order('posicion')), cargarTarjetas(),
@@ -426,24 +436,25 @@ html,body{max-width:100%;overflow-x:hidden}
         <td class="w"><b>${esc(d.direccion)}</b></td><td>${esc(d.tarjeta_numero || '—')}</td><td>${tag(d.status)}</td><td class="w">${esc(d.observacion)}</td><td class="hist">${R.notas.filter(n => n.direccion_id === d.id).map(n => `<div class="hn"><b>${fmtc(n.fecha)}</b>${esc(n.observacion)}</div>`).join('')}</td></tr>`).join('')
         || `<tr><td colspan="9"><div class="empty">${R.dirs.length ? 'Ninguna dirección encontrada.' : 'Todavía no hay direcciones. Pulse "Nueva dirección".'}</div></td></tr>`}</tbody></table></div>
       <p class="hint">Doble clic (o doble toque) en una fila para editarla.</p>`;
+    if (pos) { const c = main.querySelector('.card.scroll'); if (c) { c.scrollTop = pos[1]; c.scrollLeft = pos[2]; } window.scrollTo(0, pos[0]); }
     $('nd').onclick = () => fichaDir();
     $('q').oninput = e => { R.q = e.target.value; const p = e.target.selectionStart; registro(false); const el = $('q'); el.focus(); el.setSelectionRange(p, p); };
     $('ft').onchange = e => { R.ft = e.target.value; registro(false); };
     $('fs').onchange = e => { R.fs = e.target.value; registro(false); };
     if ($('clr')) $('clr').onclick = () => { R.q = R.ft = R.fs = ''; registro(false); };
-    $('selb').onclick = () => { R.sel = !R.sel; R.chosen.clear(); registro(false); };
+    $('selb').onclick = () => { R.sel = !R.sel; R.chosen.clear(); registro(false, posR()); };
     if ($('del')) $('del').onclick = () => {
       if (!R.chosen.size) return toast('Seleccione al menos una dirección', false);
       confirmar('¿Está seguro de que desea eliminar esta(s) dirección(es)? La eliminación es permanente.', 'Eliminar', async () => {
         const ids = [...R.chosen], tids = [...new Set(R.dirs.filter(d => R.chosen.has(d.id)).map(d => d.tarjeta_id))];
         await q(sb.from('direcciones').update({ eliminado: true, eliminado_en: new Date().toISOString() }).in('id', ids));
         for (const t of tids) await renumerar(t);
-        R.sel = false; R.chosen.clear(); toast('Dirección(es) eliminada(s)'); registro();
+        const pos = posR(); R.sel = false; R.chosen.clear(); toast('Dirección(es) eliminada(s)'); registro(true, pos);
       }, true);
     };
     main.querySelectorAll('tbody tr[data-id]').forEach(tr => {
       const d = R.dirs.find(x => x.id === +tr.dataset.id);
-      tr.onclick = () => { if (!R.sel) return; R.chosen.has(d.id) ? R.chosen.delete(d.id) : R.chosen.add(d.id); registro(false); };
+      tr.onclick = () => { if (!R.sel) return; R.chosen.has(d.id) ? R.chosen.delete(d.id) : R.chosen.add(d.id); registro(false, posR()); };
       tr.ondblclick = () => { if (!R.sel) fichaDir(d); };
     });
   };
@@ -469,7 +480,7 @@ html,body{max-width:100%;overflow-x:hidden}
         if (d && d.direccion !== dir) { row.lat = null; row.lng = null; }
         if (d) await q(sb.from('direcciones').update(row).eq('id', d.id)); else await q(sb.from('direcciones').insert(row));
         if (d && d.tarjeta_id !== tid) await renumerar(d.tarjeta_id);
-        close(); toast(d ? 'Guardado' : 'Registrado'); registro();
+        const pos = d ? posR() : null; close(); toast(d ? 'Guardado' : 'Registrado'); registro(true, pos);
       } catch (e) { fallo(e); }
     };
   };
@@ -708,14 +719,35 @@ html,body{max-width:100%;overflow-x:hidden}
   // =====================================================================
   //  PROGRAMACIÓN
   // =====================================================================
-  const P = { y: +HOY.slice(0, 4), m: +HOY.slice(5, 7) - 1, prog: [], hoy: [], tjs: [], puntos: [], tp: [] };
+  const P = { y: +HOY.slice(0, 4), m: +HOY.slice(5, 7) - 1, prog: [], hoy: [], tjs: [], puntos: [], tp: [], rondas: [], envios: [] };
+  // Última vez que la tarjeta fue trabajada (último envío de registro)
+  const ultP = tid => { const rids = P.rondas.filter(r => r.tarjeta_id === tid).map(r => r.id); return P.envios.filter(e => rids.includes(e.ronda_id)).map(e => e.fecha).sort().pop(); };
+  const ultTxt = tid => { const u = ultP(tid); return `<small class="ultv">Última vez trabajada: ${u ? fmt(u) : '—'}</small>`; };
+  // Ventana de selección (Enviar / Eliminar). Nada viene marcado: el usuario elige.
+  const elegirProg = (evs, accion) => {
+    const items = evs.map((e, i) => ({ id: i, numero: e.tarjeta_numero, nombre: e.tarjeta_nombre }));
+    const env = accion === 'enviar';
+    open(`<h3>${env ? 'Enviar tarjetas' : 'Eliminar de la programación'}</h3>
+      ${checklist(items, [], it => { const e = evs[it.id]; return (e.fecha !== HOY ? fmtc(e.fecha) + ' · ' : '') + (e.hora ? e.hora.slice(0, 5) : ''); })}
+      <div class="row"><button class="btn g" data-x>Cancelar</button><button class="btn ${env ? '' : 'r'}" data-ok>${env ? 'Enviar' : 'Eliminar'}</button></div>`);
+    const elegidas = enlazarChecklist();
+    sheet.querySelector('[data-x]').onclick = close;
+    sheet.querySelector('[data-ok]').onclick = () => {
+      const sel = elegidas().map(i => evs[i]); if (!sel.length) return toast('Seleccione al menos una tarjeta', false);
+      if (env) return enviar(sel.map(e => P.tjs.find(t => t.id === e.tarjeta_id)).filter(Boolean));
+      const nom = sel.map(e => 'T-' + e.tarjeta_numero).join(', ');
+      confirmar(`¿Está seguro de que desea quitar ${sel.length === 1 ? 'la tarjeta ' + nom : 'las tarjetas ' + nom} de la programación?`, 'Eliminar', async () => {
+        await q(sb.from('programacion').delete().in('id', sel.map(e => e.id))); toast('Quitada(s) de la programación'); programacion(); }, true);
+    };
+  };
   const programacion = async () => {
     cargando();
     const dias = new Date(P.y, P.m + 1, 0).getDate();
-    [P.prog, P.hoy, P.tjs, P.puntos, P.tp] = await Promise.all([
+    [P.prog, P.hoy, P.tjs, P.puntos, P.tp, P.rondas, P.envios] = await Promise.all([
       q(sb.from('programacion_estado').select('*').gte('fecha', iso(P.y, P.m, 1)).lte('fecha', iso(P.y, P.m, dias)).order('fecha').order('hora')),
       q(sb.from('programacion_estado').select('*').eq('fecha', HOY).order('hora')),
-      cargarTarjetas(), q(sb.from('puntos_encuentro').select('*').order('nombre')), q(sb.from('tarjeta_puntos').select('*'))]);
+      cargarTarjetas(), q(sb.from('puntos_encuentro').select('*').order('nombre')), q(sb.from('tarjeta_puntos').select('*')),
+      q(sb.from('rondas').select('id,tarjeta_id')), q(sb.from('envios').select('ronda_id,fecha'))]);
     const start = (new Date(P.y, P.m, 1).getDay() + 6) % 7, cells = [];
     for (let i = 0; i < start; i++) cells.push('<button class="x" disabled aria-hidden="true"></button>');
     for (let d = 1; d <= dias; d++) {
@@ -729,12 +761,13 @@ html,body{max-width:100%;overflow-x:hidden}
       <div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d => `<div class="dw">${d}</div>`).join('')}${cells.join('')}</div>
       <p class="hint">${stIcon('completo')} completa &nbsp; ${stIcon('incompleto')} incompleta &nbsp; ${stIcon('no_hecho')} no hecha · Toque un día para programar.</p>
       <h3>Hoy</h3>
-      <ul class="list today-list">${P.hoy.map((e, i) => `<li><input type="checkbox" class="chk" data-h="${i}" checked aria-label="Seleccionar"><b>Tarjeta ${esc(e.tarjeta_numero)} – ${esc(e.tarjeta_nombre)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}</li>`).join('') || '<li class="empty">No hay tarjetas programadas para hoy.</li>'}</ul>
-      ${P.hoy.length ? '<div class="bar"><button class="btn" id="eh">Enviar</button></div>' : ''}`;
+      <ul class="list today-list">${P.hoy.map(e => `<li><b>Tarjeta ${esc(e.tarjeta_numero)} – ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}</li>`).join('') || '<li class="empty">No hay tarjetas programadas para hoy.</li>'}</ul>
+      ${P.hoy.length ? '<div class="bar"><button class="btn" id="eh">Enviar</button><button class="btn r" id="xh">Eliminar</button></div>' : ''}`;
     $('pm').onclick = () => { if (--P.m < 0) { P.m = 11; P.y--; } programacion(); };
     $('nm').onclick = () => { if (++P.m > 11) { P.m = 0; P.y++; } programacion(); };
     $('mm').onclick = selMes;
-    if ($('eh')) $('eh').onclick = () => enviar([...main.querySelectorAll('[data-h]:checked')].map(c => P.tjs.find(t => t.id === P.hoy[c.dataset.h].tarjeta_id)).filter(Boolean));
+    if ($('eh')) $('eh').onclick = () => elegirProg(P.hoy, 'enviar');
+    if ($('xh')) $('xh').onclick = () => elegirProg(P.hoy, 'eliminar');
     main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => dia(b.dataset.f));
   };
   const selMes = () => {
@@ -754,11 +787,13 @@ html,body{max-width:100%;overflow-x:hidden}
   const dia = f => {
     const evs = P.prog.filter(p => p.fecha === f), pn = id => P.puntos.find(p => p.id === id)?.nombre || '';
     open(`<div class="row" style="align-items:center"><h3 style="flex:1">${+f.slice(8)} de ${MES[+f.slice(5, 7) - 1]}</h3><button class="btn s" data-add aria-label="Agregar programación" style="flex:none">＋</button></div>
-      <ul class="list today-list">${evs.map((e, i) => `<li><input type="checkbox" class="chk" data-i="${i}" checked aria-label="Seleccionar"><b>T-${esc(e.tarjeta_numero)} · ${esc(e.tarjeta_nombre)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}<button class="del" data-del="${e.id}" aria-label="Quitar">✕</button></li>`).join('') || '<li class="empty">Nada programado para este día.</li>'}</ul>
-      <div class="row"><button class="btn g" data-x>Cerrar</button>${evs.length ? '<button class="btn" data-s>Enviar</button>' : ''}</div>`);
+      <ul class="list today-list">${evs.map(e => `<li><b>T-${esc(e.tarjeta_numero)} · ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}<button class="del" data-del="${e.id}" aria-label="Quitar">✕</button></li>`).join('') || '<li class="empty">Nada programado para este día.</li>'}</ul>
+      <div class="row"><button class="btn g" data-x>Cerrar</button>${evs.length ? '<button class="btn r" data-d>Eliminar</button><button class="btn" data-s>Enviar</button>' : ''}</div>`);
     sheet.querySelector('[data-x]').onclick = close;
     const s = sheet.querySelector('[data-s]');
-    if (s) s.onclick = () => enviar([...sheet.querySelectorAll('[data-i]:checked')].map(c => P.tjs.find(t => t.id === evs[c.dataset.i].tarjeta_id)).filter(Boolean));
+    if (s) s.onclick = () => elegirProg(evs, 'enviar');
+    const dd = sheet.querySelector('[data-d]');
+    if (dd) dd.onclick = () => elegirProg(evs, 'eliminar');
     sheet.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirmar('¿Quitar esta tarjeta de la programación del día?', 'Quitar', async () => {
       await q(sb.from('programacion').delete().eq('id', +b.dataset.del)); toast('Quitada de la programación'); programacion(); }, true));
     sheet.querySelector('[data-add]').onclick = () => nuevaProg(f);
