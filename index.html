@@ -803,19 +803,21 @@ html,body{max-width:100%;overflow-x:hidden}
       <label>Horario<input class="inp" type="time" id="ph" value="09:00"></label>
       <div id="plist"></div>
       <div class="row"><button class="btn g" data-x>Cancelar</button><button class="btn" data-ok>OK</button></div>`);
-    let elegidas = () => [], todas = false;
-    // Con punto de encuentro: primero las tarjetas asociadas; "Todas las tarjetas" muestra también las demás
+    let elegidas = () => [], otras = false;
+    // Con punto de encuentro se ven las tarjetas asociadas; el botón "Otras tarjetas" agrega debajo las demás del territorio
     const fill = () => {
       const marcadas = new Set(elegidas());
       const pid = $('pp').value ? +$('pp').value : null, ids = pid ? P.tp.filter(x => x.punto_id === pid).map(x => x.tarjeta_id) : null;
-      const lista = !ids ? P.tjs : todas ? [...P.tjs.filter(t => ids.includes(t.id)), ...P.tjs.filter(t => !ids.includes(t.id))] : P.tjs.filter(t => ids.includes(t.id));
-      $('plist').innerHTML = (ids ? `<div class="seg" style="display:flex;gap:6px;margin:4px 0 8px"><button type="button" class="btn s ${todas ? 'g' : ''}" data-va="0">Asociadas a este punto</button><button type="button" class="btn s ${todas ? '' : 'g'}" data-va="1">Todas las tarjetas</button></div>` : '')
-        + checklist(lista, [], t => [ids && todas && !ids.includes(t.id) ? 'otro punto' : '', yaMes(t.id) ? 'ya programada' : ''].filter(Boolean).join(' · '));
+      const asoc = ids ? P.tjs.filter(t => ids.includes(t.id)) : P.tjs, resto = ids ? P.tjs.filter(t => !ids.includes(t.id)) : [];
+      $('plist').innerHTML = checklist(otras ? [...asoc, ...resto] : asoc, [], t => yaMes(t.id) ? 'ya programada' : '')
+        + (resto.length ? `<button type="button" class="btn g s" id="otr" style="margin-top:8px;width:100%">${otras ? '− Ocultar otras tarjetas' : `＋ Otras tarjetas (${resto.length})`}</button>` : '');
+      if (otras && resto.length) { const li = $('plist').querySelector(`.cl input[value="${resto[0].id}"]`)?.closest('li');
+        if (li) li.insertAdjacentHTML('beforebegin', '<li class="clsep" style="font-size:12px;font-weight:700;color:var(--mut);padding:8px 4px 2px">Otras tarjetas</li>'); }
       $('plist').querySelectorAll('.cl input').forEach(c => { if (marcadas.has(+c.value)) c.checked = true; });
-      $('plist').querySelectorAll('[data-va]').forEach(b => b.onclick = () => { todas = b.dataset.va === '1'; fill(); });
+      if ($('otr')) $('otr').onclick = () => { otras = !otras; fill(); if (otras) $('plist').querySelector('.clsep')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
       elegidas = enlazarChecklist();
     };
-    $('pp').onchange = () => { todas = false; elegidas = () => []; fill(); }; fill();
+    $('pp').onchange = () => { otras = false; elegidas = () => []; fill(); }; fill();
     sheet.querySelector('[data-x]').onclick = close;
     sheet.querySelector('[data-ok]').onclick = () => {
       const ids = elegidas(); if (!ids.length) return toast('Seleccione al menos una tarjeta', false);
