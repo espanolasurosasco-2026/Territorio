@@ -47,8 +47,8 @@ h3{margin:22px 0 10px;font-size:17px}
 .btn.q{background:var(--or2);color:var(--or)}
 .inp,select{height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
 .inp:focus,select:focus{border-color:var(--or);outline:none}
-.fdate{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--mut);flex:0 1 auto}
-.fdate input{height:46px;padding:0 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-weight:500}
+.thf{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font:inherit;color:inherit;white-space:nowrap}
+.thf svg{opacity:.75}.thf.on svg{opacity:1}.thf:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
 .search{flex:1 1 260px;display:flex;align-items:center;gap:8px;padding:0 14px;height:46px;border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
 .search input{flex:1;border:0;background:transparent;font-size:16px;outline:none}
 .card{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
@@ -445,18 +445,38 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   // =====================================================================
   //  REGISTRO
   // =====================================================================
-  const R = { q: '', ft: '', fs: '', fd: '', fh: '', sel: false, chosen: new Set(), dirs: [], tjs: [], notas: [] };
+  const R = { q: '', ft: '', fs: '', fdates: null, sel: false, chosen: new Set(), dirs: [], tjs: [], notas: [] };
   // Posición de la tabla (scroll de la página y de la tabla) para volver al mismo lugar después de editar
   const posR = () => { const c = main.querySelector('.card.scroll'); return c ? [window.scrollY, c.scrollTop, c.scrollLeft] : null; };
+  // Ventana del filtro de fecha de catastro: lista de fechas existentes con cantidad
+  const filtroFechas = () => {
+    const cnt = new Map(); R.dirs.forEach(d => cnt.set(d.fecha_cad || '', (cnt.get(d.fecha_cad || '') || 0) + 1));
+    const fechas = [...cnt.keys()].sort().reverse();
+    open(`<h3>Filtrar por fecha de catastro</h3>
+      <div class="clh"><b id="fcN"></b><button type="button" class="btn g s" id="fcA">Todas</button><button type="button" class="btn g s" id="fcZ">Ninguna</button></div>
+      <ul class="cl">${fechas.map(f => `<li><label><input type="checkbox" class="chk" value="${f}" ${!R.fdates || R.fdates.has(f) ? 'checked' : ''}>${f ? fmt(f) : '(sin fecha)'}<small>${cnt.get(f)} dirección(es)</small></label></li>`).join('')}</ul>
+      <div class="row"><button class="btn g" data-x>Cancelar</button><button class="btn" data-ok>Aplicar</button></div>`);
+    const cks = () => [...sheet.querySelectorAll('.cl input')];
+    const upd = () => $('fcN').textContent = `${cks().filter(c => c.checked).length} de ${fechas.length} fecha(s)`;
+    sheet.querySelector('.cl').onchange = upd; upd();
+    $('fcA').onclick = () => { cks().forEach(c => c.checked = true); upd(); };
+    $('fcZ').onclick = () => { cks().forEach(c => c.checked = false); upd(); };
+    sheet.querySelector('[data-x]').onclick = close;
+    sheet.querySelector('[data-ok]').onclick = () => {
+      const sel = cks().filter(c => c.checked).map(c => c.value);
+      if (!sel.length) return toast('Seleccione al menos una fecha', false);
+      R.fdates = sel.length === fechas.length ? null : new Set(sel); close(); registro(false);
+    };
+  };
   const registro = async (recargar = true, pos = null) => {
     if (recargar) {
       cargando();
       [R.dirs, R.tjs, R.notas] = await Promise.all([q(sb.from('direcciones_lista').select('*').order('posicion')), cargarTarjetas(),
         q(sb.from('direcciones_notas').select('*').lte('rn', 6).order('rn'))]);
     }
-    // Filtro por fecha de catastro: desde / hasta (ambas incluidas)
+    // Filtro por fecha de catastro: botón en el encabezado de la columna (como en Excel)
     const rows = R.dirs.filter(d => (!R.ft || String(d.tarjeta_id) === R.ft) && (!R.fs || d.status === R.fs) &&
-      (!R.fd || (d.fecha_cad && d.fecha_cad >= R.fd)) && (!R.fh || (d.fecha_cad && d.fecha_cad <= R.fh)) &&
+      (!R.fdates || R.fdates.has(d.fecha_cad || '')) &&
       (!R.q || `${d.direccion} ${d.observacion || ''} ${d.tarjeta_numero || ''}`.toLowerCase().includes(R.q.toLowerCase())));
     main.innerHTML = `<h2>Registro</h2><p class="lead">${R.dirs.length} direcciones registradas</p>
       <div class="bar"><button class="btn" id="nd">＋ Nueva dirección</button></div>
@@ -464,14 +484,12 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
         <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Buscar dirección, tarjeta u observación" value="${esc(R.q)}" aria-label="Buscar"></label>
         <select id="ft" aria-label="Filtrar por tarjeta"><option value="">Todas las tarjetas</option>${R.tjs.map(t => `<option ${R.ft === String(t.id) ? 'selected' : ''} value="${t.id}">Tarjeta ${esc(t.numero)}</option>`).join('')}</select>
         <select id="fs" aria-label="Filtrar por status"><option value="">Todos los status</option>${Object.keys(STN).map(s => `<option ${R.fs === s ? 'selected' : ''} value="${s}">${STN[s]}</option>`).join('')}</select>
-        <label class="fdate">Fecha cad. desde<input type="date" id="fd" value="${R.fd}"></label>
-        <label class="fdate">hasta<input type="date" id="fh" value="${R.fh}"></label>
-        ${R.q || R.ft || R.fs || R.fd || R.fh ? '<button class="btn g s" id="clr">Limpiar filtros</button>' : ''}
+        ${R.q || R.ft || R.fs || R.fdates ? '<button class="btn g s" id="clr">Limpiar filtros</button>' : ''}
         <button class="btn q s" id="selb">${R.sel ? 'Cancelar selección' : 'Seleccionar'}</button>
       </div>
-      ${R.q || R.ft || R.fs || R.fd || R.fh ? `<p class="hint" style="margin:0 0 8px">${rows.length} dirección(es) encontrada(s)</p>` : ''}
+      ${R.q || R.ft || R.fs || R.fdates ? `<p class="hint" style="margin:0 0 8px">${rows.length} dirección(es) encontrada(s)</p>` : ''}
       ${R.sel ? `<div class="selbar"><b>${R.chosen.size} seleccionada(s)</b><button class="btn r s" id="del">Eliminar</button></div>` : ''}
-      <div class="card scroll"><table><thead><tr>${R.sel ? '<th></th>' : ''}<th>Posición</th><th>Fecha cad.</th><th>Orden</th><th>Dirección</th><th>Tarjeta</th><th>Status</th><th>Observación</th><th>Historial</th></tr></thead>
+      <div class="card scroll"><table><thead><tr>${R.sel ? '<th></th>' : ''}<th>Posición</th><th><button class="thf ${R.fdates ? 'on' : ''}" id="ffc" title="Filtrar por fecha de catastro">Fecha cad. <svg width="12" height="12" viewBox="0 0 24 24" fill="${R.fdates ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.5"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg></button></th><th>Orden</th><th>Dirección</th><th>Tarjeta</th><th>Status</th><th>Observación</th><th>Historial</th></tr></thead>
       <tbody>${rows.map(d => `<tr data-id="${d.id}" class="${R.chosen.has(d.id) ? 'sel' : ''}">${R.sel ? `<td><input type="checkbox" class="chk" ${R.chosen.has(d.id) ? 'checked' : ''} aria-label="Seleccionar"></td>` : ''}
         <td class="num">${String(d.posicion).padStart(3, '0')}</td><td>${fmt(d.fecha_cad)}</td><td>${letra(d.orden)}</td>
         <td class="w"><b>${esc(d.direccion)}</b></td><td>${esc(d.tarjeta_numero || '—')}</td><td>${tag(d.status)}</td><td class="w">${esc(d.observacion)}</td><td class="hist">${R.notas.filter(n => n.direccion_id === d.id).map(n => `<div class="hn"><b>${fmtc(n.fecha)}</b>${esc(n.observacion)}</div>`).join('')}</td></tr>`).join('')
@@ -482,9 +500,8 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
     $('q').oninput = e => { R.q = e.target.value; const p = e.target.selectionStart; registro(false); const el = $('q'); el.focus(); el.setSelectionRange(p, p); };
     $('ft').onchange = e => { R.ft = e.target.value; registro(false); };
     $('fs').onchange = e => { R.fs = e.target.value; registro(false); };
-    $('fd').onchange = e => { R.fd = e.target.value; registro(false); };
-    $('fh').onchange = e => { R.fh = e.target.value; registro(false); };
-    if ($('clr')) $('clr').onclick = () => { R.q = R.ft = R.fs = R.fd = R.fh = ''; registro(false); };
+    if ($('clr')) $('clr').onclick = () => { R.q = R.ft = R.fs = ''; R.fdates = null; registro(false); };
+    $('ffc').onclick = filtroFechas;
     $('selb').onclick = () => { R.sel = !R.sel; R.chosen.clear(); registro(false, posR()); };
     if ($('del')) $('del').onclick = () => {
       if (!R.chosen.size) return toast('Seleccione al menos una dirección', false);
@@ -1130,7 +1147,7 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   // Tocar un ícono de la barra vuelve al inicio de esa pestaña
   const reset = k => {
     close();
-    if (k === 'registro') { R.q = R.ft = R.fs = R.fd = R.fh = ''; R.sel = false; R.chosen.clear(); }
+    if (k === 'registro') { R.q = R.ft = R.fs = ''; R.fdates = null; R.sel = false; R.chosen.clear(); }
     if (k === 'tarjetas') { T.vista = 'menu'; T.punto = null; T.modo = null; T.fst = ''; T.chosen.clear(); }
     if (k === 'programacion') { P.y = +HOY.slice(0, 4); P.m = +HOY.slice(5, 7) - 1; }
   };
