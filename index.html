@@ -112,9 +112,9 @@ tr.sel td{background:var(--or2)!important}
 @media(max-width:600px){.cal button{min-height:64px;padding:4px}.ev em{display:none}.ev{font-size:10.5px;padding:1px 3px}}
 
 /* S-13 */
-.s13 table{width:max-content;min-width:100%}
+.s13 table{width:100%;min-width:640px}
 .s13 th,.s13 td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);border-top:0;text-align:center;padding:5px 8px;white-space:nowrap}
-.s13 thead tr:nth-child(2) th{top:31px;font-size:11px;font-weight:600;background:#4D8EEA;white-space:normal;line-height:1.2;width:80px;min-width:80px}
+.s13 thead tr:nth-child(2) th{top:31px;font-size:11px;font-weight:600;background:#4D8EEA;white-space:normal;line-height:1.2}
 .s13 .fx{position:sticky;left:0;z-index:2;background:var(--card)}
 .s13 thead .fx{z-index:3;background:var(--or)}
 .s13 tr.nm td{background:var(--soft);border-bottom-style:dashed;font-weight:600}
@@ -225,6 +225,14 @@ html,body{max-width:100%;overflow-x:hidden}
   .card,.scroll{border:0;max-height:none!important;overflow:visible!important}
   .s13 th,.s13 td{border:1px solid #000!important;color:#000!important;background:#fff!important;position:static!important}
   .s13 td.tn{color:#000!important}
+  /* S-13 en vertical, como el formulario impreso: 4 bloques por fila */
+  @page s13{size:A4 portrait;margin:10mm}
+  .s13w{page:s13}.s13w .card{break-inside:auto}
+  .s13 table{width:100%!important;min-width:0!important;table-layout:fixed;font-size:8.5pt}
+  .s13 th,.s13 td{white-space:normal!important;padding:3px 3px!important;overflow-wrap:anywhere}
+  .s13 thead{display:table-header-group}.s13 tbody{break-inside:avoid}
+  .s13 th:first-child,.s13 td.tn{width:9%}
+  .s13 thead tr:first-child th:nth-child(2){width:11%!important}
   #lmap{height:340px!important}.barsw>div{min-width:0!important}.tiles,.pie,.card{break-inside:avoid}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
@@ -946,17 +954,17 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   // =====================================================================
   const anioServicio = f => { if (!f) f = HOY; const y = +f.slice(0, 4), m = +f.slice(5, 7); return m >= 9 ? y + 1 : y; };
   const tablaS13 = (hoja, tjs, rondas) => {
-    const G = 6;
+    const G = 4;   // 4 bloques por fila, como el formulario S-13 impreso
     return `<div class="card scroll s13"><table><thead>
       <tr><th rowspan="2" class="fx">Núm. de terr.</th><th rowspan="2" style="white-space:normal;width:92px;font-size:11px">Última fecha en que se completó*</th>${'<th colspan="2" style="text-align:center">Asignado a</th>'.repeat(G)}</tr>
       <tr>${'<th>Fecha en que se asignó</th><th>Fecha en que se completó</th>'.repeat(G)}</tr></thead>
-      <tbody>${tjs.map(t => {
+      ${tjs.map(t => {
         const r = rondas.filter(x => x.tarjeta_id === t.id && x.hoja_id === hoja.id && x.fecha_asignada).sort((a, b) => a.fecha_asignada.localeCompare(b.fecha_asignada) || a.id - b.id).slice(0, G);
-        const prev = rondas.filter(x => x.tarjeta_id === t.id && x.hoja_id && x.hoja_id < hoja.id && x.fecha_completada).map(x => x.fecha_completada).sort().pop();
         while (r.length < G) r.push(null);
-        return `<tr class="nm"><td rowspan="2" class="fx tn">${esc(t.numero)}</td><td rowspan="2">${fmtc(prev)}</td>${r.map(x => `<td colspan="2">${x ? esc(x.capitan_asignado) : ''}</td>`).join('')}</tr>
-          <tr class="dt">${r.map(x => `<td class="d1">${x ? fmtc(x.fecha_asignada) : ''}</td><td>${x ? fmtc(x.fecha_completada) : ''}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>
-      <p class="hint">* Al comenzar una nueva página, anote en esta columna la última fecha en que se completó cada territorio.</p>`;
+        // Columna *: última fecha en que se trabajó la tarjeta
+        return `<tbody><tr class="nm"><td rowspan="2" class="fx tn">${esc(t.numero)}</td><td rowspan="2">${fmtc(t.ult)}</td>${r.map(x => `<td colspan="2">${x ? esc(x.capitan_asignado) : ''}</td>`).join('')}</tr>
+          <tr class="dt">${r.map(x => `<td class="d1">${x ? fmtc(x.fecha_asignada) : ''}</td><td>${x ? fmtc(x.fecha_completada) : ''}</td>`).join('')}</tr></tbody>`; }).join('')}</table></div>
+      <p class="hint">* Última fecha en que se trabajó cada tarjeta.</p>`;
   };
   const informe = async (hojaId) => {
     cargando();
@@ -964,16 +972,16 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
     const actual = hojas.filter(h => !h.cerrada_en).pop() || hojas[hojas.length - 1];
     const hoja = hojas.find(h => h.id === hojaId) || actual;
     const esActual = hoja === actual, nro = hojas.indexOf(hoja) + 1;
-    main.innerHTML = `<p class="print-only">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Año de servicio: ${anioServicio(hoja.iniciada_en)}</p>
+    main.innerHTML = `<div class="s13w"><p class="print-only">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Año de servicio: ${anioServicio(hoja.iniciada_en)}</p>
       <div class="bar noprint" style="justify-content:space-between;margin-top:0"><div><h2>Informe de servicio</h2>
         <p class="lead">Registro de asignación de territorio (S-13) · ${esActual ? 'Hoja actual' : 'Hoja ' + nro} · Año de servicio ${anioServicio(hoja.iniciada_en)}</p></div>
         <div class="row" style="flex-wrap:wrap"><button class="btn q" id="hh">Historial</button><button class="btn r" id="rg">Regenerar datos</button></div></div>
-      ${tablaS13(hoja, tjs, rondas)}
+      ${tablaS13(hoja, tjs, rondas)}</div>
       <div class="bar noprint" style="justify-content:flex-end"><button class="btn g" id="wd">Descargar Word</button><button class="btn" id="se">Enviar (PDF)</button></div>`;
     if (!esActual) btnBack('Hoja actual', () => informe());
     $('se').onclick = () => { toast('Elija "Guardar como PDF" para compartir'); setTimeout(() => window.print(), 400); };
     $('wd').onclick = () => {
-      const html = `<html><head><meta charset="utf-8"><style>@page{size:landscape}table{border-collapse:collapse;font:10pt Arial}th,td{border:1px solid #000;padding:3px 5px;text-align:center}</style></head><body>
+      const html = `<html><head><meta charset="utf-8"><style>@page{size:portrait;margin:1.5cm}table{border-collapse:collapse;font:9pt Arial;width:100%}th,td{border:1px solid #000;padding:3px 5px;text-align:center}</style></head><body>
         <h3 style="text-align:center;font-family:Arial">REGISTRO DE ASIGNACIÓN DE TERRITORIO</h3><p style="font-family:Arial">Año de servicio: ${anioServicio(hoja.iniciada_en)}</p>${main.querySelector('.s13').innerHTML}</body></html>`;
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + html], { type: 'application/msword' }));
       a.download = `S-13_hoja${nro}.doc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -982,7 +990,7 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
     $('hh').onclick = () => {
       const ant = hojas.filter(h => h.cerrada_en);
       open(`<h3>Historial de hojas</h3><p>Hojas S-13 anteriores.</p>
-        <ul class="list">${ant.map(h => `<li class="item"><span class="t"><b>Hoja ${hojas.indexOf(h) + 1}</b><small>${fmt(h.iniciada_en)} – ${fmt(h.cerrada_en)}</small></span><button class="btn g s" data-v="${h.id}">Ver</button></li>`).join('') || '<li class="empty">Aún no hay hojas anteriores. Cuando una fila complete los 6 bloques, la hoja se guardará aquí.</li>'}</ul>
+        <ul class="list">${ant.map(h => `<li class="item"><span class="t"><b>Hoja ${hojas.indexOf(h) + 1}</b><small>${fmt(h.iniciada_en)} – ${fmt(h.cerrada_en)}</small></span><button class="btn g s" data-v="${h.id}">Ver</button></li>`).join('') || '<li class="empty">Aún no hay hojas anteriores. Cuando una fila complete los 4 bloques, la hoja se guardará aquí.</li>'}</ul>
         <button class="btn" data-x>Cerrar</button>`);
       sheet.querySelector('[data-x]').onclick = close;
       sheet.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { close(); informe(+b.dataset.v); });
@@ -991,14 +999,14 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
 
   // ---------- Regenerar datos: borra solo lo que registraron los publicadores ----------
   const wordS13 = (hojas, tjs, rondas) => {
-    const html = `<html><head><meta charset="utf-8"><style>@page{size:landscape}table{border-collapse:collapse;font:9pt Arial;margin-bottom:18pt}th,td{border:1px solid #000;padding:3px 5px;text-align:center}h3,p{font-family:Arial}</style></head><body>
+    const html = `<html><head><meta charset="utf-8"><style>@page{size:portrait;margin:1.5cm}table{border-collapse:collapse;font:9pt Arial;margin-bottom:18pt;width:100%}th,td{border:1px solid #000;padding:3px 5px;text-align:center}h3,p{font-family:Arial}</style></head><body>
       ${hojas.map((h, i) => { const d = document.createElement('div'); d.innerHTML = tablaS13(h, tjs, rondas);
         return `<h3 style="text-align:center">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Hoja ${i + 1}</h3><p>Año de servicio: ${anioServicio(h.iniciada_en)}</p>${d.querySelector('table').outerHTML}`; }).join('<br style="page-break-before:always">')}</body></html>`;
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + html], { type: 'application/msword' }));
     a.download = `S-13_${HOY}.doc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   };
   const pdfS13 = (hojas, tjs, rondas) => {
-    main.innerHTML = hojas.map((h, i) => `<div style="${i ? 'break-before:page' : ''}"><p class="print-only">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Hoja ${i + 1} · Año de servicio: ${anioServicio(h.iniciada_en)}</p>
+    main.innerHTML = hojas.map((h, i) => `<div class="s13w" style="${i ? 'break-before:page' : ''}"><p class="print-only">REGISTRO DE ASIGNACIÓN DE TERRITORIO · Hoja ${i + 1} · Año de servicio: ${anioServicio(h.iniciada_en)}</p>
       <h3 class="noprint">Hoja ${i + 1}</h3>${tablaS13(h, tjs, rondas)}</div>`).join('');
     return new Promise(res => setTimeout(() => { try { window.print(); } catch {} res(); }, 400));
   };
