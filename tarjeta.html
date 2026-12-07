@@ -103,6 +103,11 @@ nav svg{width:26px;height:26px}
 .sheet h3{margin:0 0 18px;font-size:18px;line-height:1.3}
 .row{display:flex;gap:10px}.row .btn{flex:1}
 .hide{display:none!important}
+td.dir.ubi{cursor:pointer}td.dir.ubi>span{text-decoration:underline dotted;text-underline-offset:3px}
+.ubtn{display:none;margin-top:8px;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;border:1.5px solid var(--or);background:var(--card);color:var(--or);font-size:13.5px;font-weight:700;cursor:pointer}
+td.dir.abierto .ubtn{display:inline-flex}
+.sheet p{color:var(--mut);margin:-8px 0 16px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 
 @media(min-width:760px){.dlg{align-items:center}}
 @media(max-width:600px){
@@ -160,13 +165,14 @@ nav svg{width:26px;height:26px}
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
 
   const enlace = new URLSearchParams(location.search).get('t') || 'demo';
-  let sesion; try { sesion = sessionStorage.getItem('ses_' + enlace) || uuid(); sessionStorage.setItem('ses_' + enlace, sesion); } catch { sesion = uuid(); }
+  // La sesión queda guardada en este aparato: si el publicador cierra y vuelve a abrir el enlace, recupera lo que anotó
+  let sesion; try { sesion = localStorage.getItem('ses_' + enlace) || sessionStorage.getItem('ses_' + enlace) || uuid(); localStorage.setItem('ses_' + enlace, sesion); } catch { sesion = uuid(); }
 
   // ---------- Acceso a datos ----------
   const rpc = async (fn, args) => {
     if (DEMO) return demo[fn](args);
     const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-      method: 'POST', keepalive: fn === 'tarjeta_liberar',
+      method: 'POST', keepalive: fn === 'tarjeta_liberar' || fn === 'tarjeta_borrador',
       // Sirve tanto para la clave nueva (sb_publishable_...) como para la antigua "anon" (eyJ...)
       headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(SUPABASE_KEY.startsWith('eyJ') ? { Authorization: `Bearer ${SUPABASE_KEY}` } : {}) },
       body: JSON.stringify(args)
@@ -208,6 +214,7 @@ nav svg{width:26px;height:26px}
       return { estado: c ? 'completa' : 'incompleta', hechos: h, total: items.length };
     },
     tarjeta_liberar: () => null,
+    tarjeta_borrador: () => ({ estado: 'ok' }),
     tarjeta_mantener: () => ({ estado: 'ok' }),
     tarjeta_historial: () => D.envios.slice(0, 6).map(({ id, capitan, fecha }) => ({ id, capitan, fecha })),
     tarjeta_historial_detalle: a => (D.envios.find(e => e.id === a.p_envio)?.items || []).map(i => ({ ...i, vigente: vigente(i.id) })),
@@ -241,7 +248,10 @@ nav svg{width:26px;height:26px}
         <label>Fecha<input type="date" id="iFec" value="${hoy()}" required></label>
         <p class="err" id="eReg" role="alert"></p>
         <button class="btn" id="bOk">OK</button>
-      </form>`;
+      </form>
+      <div class="acts" style="justify-content:center"><button class="btn ghost" id="bHistR"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>Ver historial</button></div>`;
+    S.vista = 'registro';
+    $('bHistR').addEventListener('click', () => pantallaHistorial().catch(err => alertar(err.message)));
     $('iNom').focus();
     $('fReg').addEventListener('submit', async e => {
       e.preventDefault();
@@ -252,14 +262,14 @@ nav svg{width:26px;height:26px}
         const r = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: nom, p_fecha: fec });
         if (r.estado === 'en_uso') { S.soloLectura = true; return pantallaTrabajo(); }
         if (r.estado !== 'ok') return estadoNoOk(r.estado);
-        S.capitan = nom; S.fecha = fec; pantallaTrabajo();
+        S.capitan = nom; S.fecha = fec; ultAct = Date.now(); pantallaTrabajo();
       } catch (err) { $('eReg').textContent = err.message; $('bOk').disabled = false; }
     });
   };
 
   const filas = (rows, editable) => rows.map((d, i) => `
     <tr class="${d.vigente === false ? 'off' : ''} ${d.hecho ? 'done' : ''}">
-      <td class="dir">${esc(d.direccion)}</td>
+      <td class="dir${editable && S.vista === 'trabajo' ? ' ubi' : ''}" data-u="${i}"><span>${esc(d.direccion)}</span>${editable && S.vista === 'trabajo' ? `<br><button type="button" class="ubtn" data-ub="${i}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Ubicar en el mapa</button>` : ''}</td>
       <td class="nt">${esc(d.nota)}</td>
       <td class="st">${d.status ? `<span class="tag ${esc(d.status)}">${tagTxt[d.status] || ''}</span>` : (d.vigente === false ? '<span class="tag">Ya no está</span>' : '')}</td>
       <td class="c"><input type="checkbox" class="chk" data-i="${i}" aria-label="Hecho: ${esc(d.direccion)}" ${d.hecho ? 'checked' : ''} ${editable && d.vigente !== false ? '' : 'disabled'}></td>
@@ -272,9 +282,31 @@ nav svg{width:26px;height:26px}
       <thead><tr><th>Dirección</th><th>Nota</th><th>Status</th><th class="c">Hecho</th><th>Observación</th></tr></thead>
       <tbody>${filas(rows, editable) || '<tr><td colspan="5">Esta tarjeta no tiene direcciones.</td></tr>'}</tbody></table></div>`;
 
-  const enlazar = (rows, onChange) => {
+  const enlazar = (rows, onChange, onObs) => {
     main.querySelectorAll('.chk').forEach(c => c.addEventListener('change', () => { rows[c.dataset.i].hecho = c.checked; c.closest('tr').classList.toggle('done', c.checked); onChange && onChange(); }));
-    main.querySelectorAll('[data-o]').forEach(o => o.addEventListener('input', () => { rows[o.dataset.o].observacion = o.value; }));
+    main.querySelectorAll('[data-o]').forEach(o => o.addEventListener('input', () => { rows[o.dataset.o].observacion = o.value; onObs && onObs(); }));
+    // Tocar la dirección muestra "Ubicar en el mapa" (la casilla "Hecho" solo cambia al tocarla a ella)
+    main.querySelectorAll('td.dir.ubi').forEach(td => td.addEventListener('click', e => {
+      if (e.target.closest('.ubtn')) return;
+      const ya = td.classList.contains('abierto');
+      main.querySelectorAll('td.dir.abierto').forEach(x => x.classList.remove('abierto'));
+      if (!ya) td.classList.add('abierto');
+    }));
+    main.querySelectorAll('[data-ub]').forEach(b => b.addEventListener('click', () => ubicar(rows[b.dataset.ub])));
+  };
+
+  // Abre Google Maps con la ruta desde donde está el publicador hasta la dirección
+  const dlgU = document.createElement('div'); dlgU.className = 'dlg'; dlgU.setAttribute('role', 'dialog'); dlgU.setAttribute('aria-modal', 'true');
+  document.body.appendChild(dlgU);
+  dlgU.addEventListener('click', e => { if (e.target === dlgU) dlgU.classList.remove('open'); });
+  const ubicar = d => {
+    const dest = d.lat != null && d.lng != null ? `${d.lat},${d.lng}` : `${d.direccion}, Osasco - SP`;
+    dlgU.innerHTML = `<div class="sheet"><h3>Ubicar en el mapa</h3><p>${esc(d.direccion)}</p>
+      <div class="row"><button class="btn ghost" id="uNo">Cancelar</button>
+      <a class="btn" id="uSi" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}" target="_blank" rel="noopener">Ubicar</a></div></div>`;
+    dlgU.classList.add('open');
+    $('uNo').onclick = () => dlgU.classList.remove('open');
+    $('uSi').onclick = () => setTimeout(() => dlgU.classList.remove('open'), 300);
   };
 
   const progreso = () => {
@@ -304,18 +336,20 @@ nav svg{width:26px;height:26px}
         <p>¡Agradecemos su atención y colaboración!</p></div>
       <div class="prog" id="prog"><span></span><div class="bar"><i></i></div></div>
       ${tabla(S.rows, ed)}`;
-    enlazar(S.rows, progreso); progreso();
+    enlazar(S.rows, () => { progreso(); guardarBorrador(); }, () => guardarBorrador(1500)); progreso();
     nav.classList.remove('hide');
     $('nSend').classList.toggle('hide', !ed);
     $('nHist').classList.remove('on');
   };
 
+  const volverDeHist = () => S.desde === 'registro' ? pantallaRegistro() : pantallaTrabajo();
   const pantallaHistorial = async () => {
+    if (S.vista !== 'historial') S.desde = S.vista;
     S.vista = 'historial';
     $('nHist').classList.add('on');
     main.innerHTML = `${demoNote()}<h2>Historial</h2><p class="lead">Últimas 6 veces que se trabajó esta tarjeta.</p><ul class="list" id="hl"><li class="vacio">Cargando…</li></ul>
       <div class="acts"><button class="btn ghost" id="bVolver">Volver</button></div>`;
-    $('bVolver').addEventListener('click', pantallaTrabajo);
+    $('bVolver').addEventListener('click', volverDeHist);
     const h = await rpc('tarjeta_historial', { p_enlace: enlace });
     $('hl').innerHTML = h.length
       ? h.map(e => `<li><button data-id="${esc(e.id)}"><span>${esc(e.capitan)} <small>(${fmt(e.fecha)})</small></span>
@@ -340,7 +374,7 @@ nav svg{width:26px;height:26px}
           : puede ? `<button class="btn ghost" id="bEd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Editar</button>` : ''}
       </div>`;
     enlazar(rows);
-    $('bVol').addEventListener('click', editando ? () => detalle(e, false) : pantallaTrabajo);
+    $('bVol').addEventListener('click', editando ? () => detalle(e, false) : () => pantallaHistorial());
     $('bEd')?.addEventListener('click', () => detalle(e, true));
     $('bGuardar')?.addEventListener('click', async () => {
       const r = await rpc('tarjeta_historial_editar', { p_enlace: enlace, p_sesion: sesion, p_envio: e.id,
@@ -357,18 +391,34 @@ nav svg{width:26px;height:26px}
   // ---------- Enviar ----------
   const dlg = $('dlg');
   $('nSend').addEventListener('click', () => { if (S.vista !== 'trabajo') pantallaTrabajo(); dlg.classList.add('open'); $('dYes').focus(); });
+  const itemsAct = () => S.rows.map(x => ({ id: x.id, hecho: !!x.hecho, observacion: x.observacion || '' }));
+  // ¿El publicador cambió algo respecto a como se abrió la tarjeta?
+  const hayCambios = () => !!S.rows && JSON.stringify(itemsAct()) !== S.inicial;
+  // Lo anotado se guarda en el servidor (borrador): si se cierra la página, se envía solo al vencer el tiempo
+  let tBorr = null;
+  const guardarBorrador = (espera = 0) => {
+    ultAct = Date.now();
+    clearTimeout(tBorr);
+    tBorr = setTimeout(async () => {
+      if (!activa()) return;
+      try { const r = await rpc('tarjeta_borrador', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha, p_items: hayCambios() ? itemsAct() : null });
+        if (r && r.estado !== 'ok') expirar(); else ultPing = Date.now(); } catch {}
+    }, espera);
+  };
   $('dNo').addEventListener('click', () => dlg.classList.remove('open'));
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.classList.remove('open'); });
+  const enviarDatos = async (auto = false) => {
+    clearTimeout(tBorr);
+    const r = await rpc('tarjeta_enviar', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha, p_items: itemsAct() });
+    dlg.classList.remove('open'); enviado = true;
+    const pre = auto ? 'Por inactividad (1 hora), lo anotado se envió automáticamente. ' : '';
+    if (r.estado === 'completa') mensaje('ok', '<path d="M20 6 9 17l-5-5"/>', auto ? 'Enviado automáticamente' : '¡Tarjeta completada!', pre + 'Gracias. La información se envió correctamente.');
+    else if (r.estado === 'incompleta') mensaje('', '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>', auto ? 'Enviado automáticamente' : 'Información enviada', `${pre}Se marcaron ${r.hechos} de ${r.total} direcciones. La tarjeta queda pendiente: quien abra este enlace podrá continuar desde aquí.`);
+    else { enviado = false; estadoNoOk(r.estado); }
+  };
   $('dYes').addEventListener('click', async () => {
     $('dYes').disabled = true;
-    try {
-      const r = await rpc('tarjeta_enviar', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha,
-        p_items: S.rows.map(x => ({ id: x.id, hecho: x.hecho, observacion: x.observacion })) });
-      dlg.classList.remove('open'); enviado = true;
-      if (r.estado === 'completa') mensaje('ok', '<path d="M20 6 9 17l-5-5"/>', '¡Tarjeta completada!', 'Gracias. La información se envió correctamente.');
-      else if (r.estado === 'incompleta') mensaje('', '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>', 'Información enviada', `Se marcaron ${r.hechos} de ${r.total} direcciones. La tarjeta queda pendiente: quien abra este enlace podrá continuar desde aquí.`);
-      else { enviado = false; estadoNoOk(r.estado); }
-    } catch (err) { alertar(err.message); }
+    try { await enviarDatos(); } catch (err) { alertar(err.message); }
     $('dYes').disabled = false;
   });
   const alertar = t => { dlg.classList.remove('open'); main.insertAdjacentHTML('afterbegin', `<p class="info lock">${esc(t)}</p>`); };
@@ -377,28 +427,43 @@ nav svg{width:26px;height:26px}
 
   // Al cerrar la página sin enviar, la tarjeta se libera
   let enviado = false;
-  addEventListener('pagehide', () => { if (!enviado && S.capitan && !DEMO) rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {}); });
+  // Si no anotó nada, la tarjeta se libera; si anotó algo, queda guardado y se envía solo al vencer el tiempo
+  addEventListener('pagehide', () => {
+    if (enviado || !S.capitan || S.soloLectura || DEMO || expirada) return;
+    if (hayCambios()) rpc('tarjeta_borrador', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha, p_items: itemsAct() }).catch(() => {});
+    else rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {});
+  });
 
-  // ---------- Inactividad: la tarjeta queda "en uso" solo mientras la página está abierta ----------
-  const INACTIVO_MS = 5 * 60 * 1000;
-  let ocultaDesde = null, expirada = false;
+  // ---------- Inactividad: 1 hora sin actividad. Cada toque, marca o anotación renueva el tiempo ----------
+  const INACTIVO_MS = 60 * 60 * 1000;
+  let expirada = false, ultAct = Date.now(), ultPing = Date.now();
   const activa = () => S.capitan && !S.soloLectura && !enviado && !expirada;
-  const expirar = () => {
+  ['pointerdown', 'keydown', 'input', 'scroll'].forEach(ev => addEventListener(ev, () => { ultAct = Date.now(); }, { passive: true, capture: true }));
+  const expirar = async () => {
+    if (expirada) return;
+    dlg.classList.remove('open'); dlgU.classList.remove('open');
+    if (activa() && hayCambios()) {             // había anotaciones: se envían automáticamente
+      try { return await enviarDatos(true); } catch {}
+    }
     expirada = true;
     rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {});
-    dlg.classList.remove('open');
     mensaje('', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'Sesión expirada',
       'Por inactividad, la tarjeta se liberó. Haga clic de nuevo en el enlace para continuar.<br><br><button class="btn" onclick="location.reload()">Abrir de nuevo</button>');
   };
-  const mantener = async () => {
+  // Mantiene la tarjeta "en uso" mientras haya actividad (como máximo un aviso al servidor por minuto)
+  const revisar = async () => {
     if (!activa() || document.visibilityState !== 'visible') return;
-    try { const r = await rpc('tarjeta_mantener', { p_enlace: enlace, p_sesion: sesion }); if (r && r.estado !== 'ok') expirar(); } catch {}
+    if (Date.now() - ultAct > INACTIVO_MS) return expirar();
+    if (ultAct > ultPing) {
+      ultPing = Date.now();
+      try { const r = await rpc('tarjeta_mantener', { p_enlace: enlace, p_sesion: sesion }); if (r && r.estado !== 'ok') expirar(); } catch {}
+    }
   };
-  setInterval(mantener, 60 * 1000);
+  setInterval(revisar, 60 * 1000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { ocultaDesde = Date.now(); return; }
-    if (activa() && ocultaDesde && Date.now() - ocultaDesde > INACTIVO_MS) expirar(); else mantener();
-    ocultaDesde = null;
+    if (document.visibilityState !== 'visible' || !activa()) return;
+    if (Date.now() - ultAct > INACTIVO_MS) expirar();   // volvió después de más de 1 hora
+    else { ultAct = Date.now(); revisar(); }
   });
 
   // ---------- Inicio ----------
@@ -409,6 +474,15 @@ nav svg{width:26px;height:26px}
       $('cong').textContent = r.congregacion || '';
       if (r.estado !== 'ok' && r.estado !== 'en_uso') return estadoNoOk(r.estado);
       S.data = r; S.rows = r.direcciones.map(d => ({ ...d }));
+      S.inicial = JSON.stringify(itemsAct());
+      // Borrador de esta misma sesión (cerró la página sin enviar): se recupera lo anotado
+      if (r.estado === 'ok' && r.borrador) {
+        const b = r.borrador;
+        (b.items || []).forEach(x => { const d = S.rows.find(y => y.id === x.id); if (d) { d.hecho = !!x.hecho; d.observacion = x.observacion || ''; } });
+        S.capitan = b.capitan; S.fecha = b.fecha; ultAct = Date.now();
+        document.title = `Territorio · Tarjeta ${r.tarjeta.numero}`;
+        return pantallaTrabajo();
+      }
       document.title = `Territorio · Tarjeta ${r.tarjeta.numero}`;
       if (r.estado === 'en_uso') { S.soloLectura = true; pantallaTrabajo(); }
       else if (r.capitan) {

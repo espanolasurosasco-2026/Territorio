@@ -326,7 +326,12 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   const stIcon = e => e === 'completo' ? '<svg class="st" viewBox="0 0 16 16" aria-label="completa"><circle cx="8" cy="8" r="8" fill="#1f9d55"/><path d="m4.5 8.2 2.3 2.3 4.7-4.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>'
     : e === 'incompleto' ? '<svg class="st" viewBox="0 0 16 16" aria-label="incompleta"><path d="M8 1 15.5 14.5H.5z" fill="#e0a200"/><path d="M8 6v4M8 12.2v.1" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>'
     : e === 'no_hecho' ? '<svg class="st" viewBox="0 0 16 16" aria-label="no hecha"><circle cx="8" cy="8" r="8" fill="#d92d20"/><path d="m5.3 5.3 5.4 5.4M10.7 5.3l-5.4 5.4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>' : '';
-  const iconoDia = p => (p.fecha < HOY || p.estado !== 'no_hecho') ? stIcon(p.estado) : '';
+  // Una tarjeta que quedó incompleta en un mes anterior sigue "incompleta" hasta completarse
+  const iconoDia = p => {
+    let e = p.estado;
+    if (e === 'no_hecho' && typeof P !== 'undefined' && P.tjs?.find(t => t.id === p.tarjeta_id)?.ultEstado === 'incompleto' && p.fecha.slice(0, 7) >= HOY.slice(0, 7)) e = 'incompleto';
+    return (p.fecha < HOY || e !== 'no_hecho') ? stIcon(e) : '';
+  };
 
   // Lista para marcar varias tarjetas. bloqueadas: ids que no se pueden elegir (se ven más claras)
   const checklist = (tjs, bloqueadas = [], nota = () => '', etqBloq = 'ya asociada') => `<div class="clh"><b id="clN">0 seleccionada(s)</b><button type="button" class="btn g s" id="clA">Todas</button><button type="button" class="btn g s" id="clZ">Ninguna</button></div>
@@ -371,11 +376,19 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
 
   // ---------- Datos comunes ----------
   // Cada tarjeta trae t.ult = última vez que fue trabajada (último envío del registro)
+  // t.trab = trabajos reales (con al menos una dirección hecha), del más reciente al más antiguo; t.ultEstado = estado del último
   const cargarTarjetas = async () => {
-    const [tjs, rs, es] = await Promise.all([q(sb.from('tarjetas').select('*').order('numero')), q(sb.from('rondas').select('id,tarjeta_id')), q(sb.from('envios').select('ronda_id,fecha'))]);
-    const rt = {}, u = {}; rs.forEach(r => rt[r.id] = r.tarjeta_id);
-    es.forEach(e => { const k = rt[e.ronda_id]; if (k && (!u[k] || e.fecha > u[k])) u[k] = e.fecha; });
-    tjs.forEach(t => t.ult = u[t.id] || null); return tjs;
+    const [tjs, es, rs] = await Promise.all([q(sb.from('tarjetas').select('*').order('numero')), q(sb.from('envios_estado').select('tarjeta_id,ronda_id,fecha,enviado_en,estado')), q(sb.from('rondas').select('id,completada'))]);
+    const cerrada = new Set(rs.filter(r => r.completada).map(r => r.id));
+    es.sort((a, b) => (b.fecha + b.enviado_en).localeCompare(a.fecha + a.enviado_en));
+    tjs.forEach(t => {
+      const mias = es.filter(e => e.tarjeta_id === t.id);
+      t.ult = mias[0]?.fecha || null;
+      t.trab = mias.filter(e => e.estado !== 'no_hecho');
+      // "incompleto" solo cuenta mientras su ronda siga abierta (si la tarjeta se reseteó, ya no)
+      t.ultEstado = t.trab[0] ? (t.trab[0].estado === 'incompleto' && cerrada.has(t.trab[0].ronda_id) ? null : t.trab[0].estado) : null;
+    });
+    return tjs;
   };
   const ultLinea = f => `<em class="ultv">Última vez trabajada: ${f ? fmt(f) : '—'}</em>`;
   const colorDe = (tjs, id) => COL[Math.max(0, tjs.findIndex(t => t.id === id)) % COL.length];
@@ -563,12 +576,16 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   const ESTADOS = { en_uso: ['En uso', 'er'], completa: ['Completa', 'ok'], incompleta: ['Incompleta', ''], no_hecha: ['No hecha', 'er'], programada: ['Programada', 'pr'], no_asignado: ['No asignado', 'na'] };
   const infoT = t => {
     const n = T.dirs.filter(d => d.tarjeta_id === t.id && d.status !== 'sacado').length;
-    const rids = T.rondas.filter(r => r.tarjeta_id === t.id).map(r => r.id);
-    const ult = T.envios.filter(e => rids.includes(e.ronda_id)).map(e => e.fecha).sort().pop();
-    const p = T.prog.filter(x => x.tarjeta_id === t.id).sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || ''))).pop();
+    // Ciclo mensual: vale el último trabajo del mes; "Incompleta" pasa al mes siguiente hasta completarse;
+    // si no se trabajó en el mes: Programada (fecha por venir), No hecha (fecha ya pasó) o No asignado
+    const mes = HOY.slice(0, 7), delMes = t.trab.find(e => e.fecha.slice(0, 7) === mes);
+    const progs = T.prog.filter(x => x.tarjeta_id === t.id);
     let st = 'no_asignado';
-    if (p) st = p.estado === 'completo' ? 'completa' : p.estado === 'incompleto' ? 'incompleta' : p.fecha >= HOY ? 'programada' : 'no_hecha';
-    return { n, ult, st, uso: enUso(t) };
+    if (delMes) st = delMes.estado === 'completo' ? 'completa' : 'incompleta';
+    else if (t.ultEstado === 'incompleto') st = 'incompleta';
+    else if (progs.some(x => x.fecha >= HOY)) st = 'programada';
+    else if (progs.length) st = 'no_hecha';
+    return { n, ult: t.ult, st, uso: enUso(t) };
   };
   const pill = (k, extra = '') => `<span class="pill ${ESTADOS[k][1]}">${ESTADOS[k][0]}${extra}</span>`;
   const tarjetas = async (recargar = true) => {
@@ -695,6 +712,8 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
       const dirs = await q(sb.from('direcciones').select('*').eq('tarjeta_id', id).eq('eliminado', false).order('orden'));
       const pts = T.tp.filter(x => x.tarjeta_id === id).map(x => T.puntos.find(p => p.id === x.punto_id)?.nombre).filter(Boolean);
       const E = { numero: t.numero, nombre: t.nombre, mapa: t.mymaps_url || '', embed: t.mymaps_embed || '', dirs: [...dirs] };
+      // Cambios de mapa u orden todavía no guardados (el nombre se guarda al pulsar OK)
+      const pendiente = () => E.mapa !== (t.mymaps_url || '') || E.embed !== (t.mymaps_embed || '') || E.dirs.some((d, i) => d.orden !== i + 1);
       const dibujar = () => {
         const mid = midDe(E.embed) || midDe(E.mapa);
         main.innerHTML = `<div id="tit"><h2 style="cursor:pointer" title="Pulse para editar"><span class="edt">Tarjeta ${esc(E.numero)} – ${esc(E.nombre)} <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--or)" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span></h2></div>
@@ -713,11 +732,24 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
           <h3>Enlace de la tarjeta</h3>
           <div class="linkbox"><code>${esc(linkT(t))}</code><button class="btn g s" id="cp">Copiar</button><button class="btn r s" id="ng">Generar nuevo enlace</button></div>
           <div class="bar"><button class="btn" id="sv">Guardar</button></div>`;
-        btnBack('Volver', () => { T.vista = T.vista === 'menu' ? 'todas' : T.vista; T.modo = null; tarjetas(); });
+        const salir = () => { T.vista = T.vista === 'menu' ? 'todas' : T.vista; T.modo = null; tarjetas(); };
+        btnBack('Volver', () => pendiente() ? confirmar('Hay cambios sin guardar (mapa u orden de las direcciones). ¿Salir sin guardar?', 'Salir', salir, true) : salir());
         $('tit').onclick = () => {
           $('tit').innerHTML = `<div class="tin"><input class="inp" id="eN" value="${esc(E.numero)}" style="flex:0 0 90px" aria-label="Número"><input class="inp" id="eB" value="${esc(E.nombre)}" aria-label="Nombre"><button class="btn s" id="eOk">OK</button></div>`;
           $('tit').onclick = null;
-          $('eOk').onclick = () => { E.numero = $('eN').value.trim() || E.numero; E.nombre = $('eB').value.trim() || E.nombre; dibujar(); };
+          // El número y el nombre se guardan en el momento, sin necesidad de pulsar "Guardar"
+          $('eOk').onclick = async () => {
+            const num = $('eN').value.trim() || E.numero, nom = $('eB').value.trim() || E.nombre;
+            if (num === t.numero && nom === t.nombre) { E.numero = num; E.nombre = nom; return dibujar(); }
+            if (num !== t.numero && T.tjs.some(x => x.numero === num && x.id !== id)) return toast('Ya existe una tarjeta con ese número', false);
+            $('eOk').disabled = true;
+            try {
+              await q(sb.from('tarjetas').update({ numero: num, nombre: nom }).eq('id', id));
+              Object.assign(t, { numero: num, nombre: nom }); E.numero = num; E.nombre = nom;
+              const tl = T.tjs.find(x => x.id === id); if (tl) Object.assign(tl, { numero: num, nombre: nom });
+              toast('Nombre guardado'); dibujar();
+            } catch (e) { $('eOk').disabled = false; fallo(e); }
+          };
         };
         $('eMb').onclick = () => { E.mapa = $('eM').value.trim(); E.embed = $('eE').value.trim(); dibujar(); };
         const mover = (a, b) => { const [x] = E.dirs.splice(a, 1); E.dirs.splice(b, 0, x); dibujar(); };
