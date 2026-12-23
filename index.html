@@ -108,7 +108,7 @@ tr.sel td{background:var(--or2)!important}
 .ev em{font-style:normal;font-weight:600;color:var(--mut)}
 .st{flex:none;width:14px;height:14px}
 .today-list li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-.today-list b{flex:1}.today-list .hr{font-weight:800;color:var(--or);font-variant-numeric:tabular-nums;min-width:46px}.today-list li.sal:hover{border-color:var(--or)}
+.today-list .abr{flex:none;text-decoration:none}.today-list b{flex:1}.today-list .hr{font-weight:800;color:var(--or);font-variant-numeric:tabular-nums;min-width:46px}.today-list li.sal:hover{border-color:var(--or)}
 @media(max-width:600px){.cal button{min-height:64px;padding:4px}.ev em{display:none}.ev{font-size:10.5px;padding:1px 3px}}
 
 /* S-13 */
@@ -822,6 +822,8 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
   const P = { y: +HOY.slice(0, 4), m: +HOY.slice(5, 7) - 1, prog: [], hoy: [], tjs: [], puntos: [], tp: [], rondas: [], envios: [] };
   // Última vez que la tarjeta fue trabajada (último envío de registro)
   const ultTxt = tid => ultLinea(P.tjs.find(t => t.id === tid)?.ult);
+  // Abre la tarjeta del publicador en modo consulta (aunque alguien la esté usando)
+  const abrirBtn = tid => { const t = P.tjs.find(x => x.id === tid); return t?.enlace ? `<a class="btn g s abr" href="${esc(linkT(t))}&ver=1" target="_blank" rel="noopener" aria-label="Abrir tarjeta ${esc(t.numero)}">Abrir</a>` : ''; };
   // Ventana de selección (Enviar / Eliminar). Nada viene marcado: el usuario elige.
   const elegirProg = (evs, accion, volver = null) => {
     const items = evs.map((e, i) => ({ id: i, numero: e.tarjeta_numero, nombre: e.tarjeta_nombre, ult: P.tjs.find(t => t.id === e.tarjeta_id)?.ult || null }));
@@ -859,7 +861,7 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
       <div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d => `<div class="dw">${d}</div>`).join('')}${cells.join('')}</div>
       <p class="hint">${stIcon('completo')} completa &nbsp; ${stIcon('incompleto')} incompleta &nbsp; ${stIcon('no_hecho')} no hecha · Toque un día para programar.</p>
       <h3>Hoy</h3>
-      <ul class="list today-list">${P.hoy.map(e => `<li><b>Tarjeta ${esc(e.tarjeta_numero)} – ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}</li>`).join('') || '<li class="empty">No hay tarjetas programadas para hoy.</li>'}</ul>
+      <ul class="list today-list">${P.hoy.map(e => `<li><b>Tarjeta ${esc(e.tarjeta_numero)} – ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b><span>${e.hora ? e.hora.slice(0, 5) : ''}${pn(e.punto_id) ? ' · ' + esc(pn(e.punto_id)) : ''}</span>${iconoDia(e)}${abrirBtn(e.tarjeta_id)}</li>`).join('') || '<li class="empty">No hay tarjetas programadas para hoy.</li>'}</ul>
       ${P.hoy.length ? '<div class="bar"><button class="btn" id="eh">Enviar</button><button class="btn r" id="xh">Borrar programación</button></div>' : ''}`;
     $('pm').onclick = () => { if (--P.m < 0) { P.m = 11; P.y--; } programacion(); };
     $('nm').onclick = () => { if (++P.m > 11) { P.m = 0; P.y++; } programacion(); };
@@ -907,7 +909,7 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
     const e0 = g[0];
     open(`<button class="back" data-v>‹ ${+f.slice(8)} de ${MES[+f.slice(5, 7) - 1]}</button>
       <div class="row" style="align-items:center"><h3 style="flex:1">${esc(nombrePunto(e0.punto_id))} · ${e0.hora ? e0.hora.slice(0, 5) : '—'}</h3><button class="btn s" data-add aria-label="Agregar tarjetas" style="flex:none">＋</button></div>
-      <ul class="list today-list">${g.map(e => `<li><b>T-${esc(e.tarjeta_numero)} · ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b>${iconoDia(e)}</li>`).join('')}</ul>
+      <ul class="list today-list">${g.map(e => `<li><b>T-${esc(e.tarjeta_numero)} · ${esc(e.tarjeta_nombre)}${ultTxt(e.tarjeta_id)}</b>${iconoDia(e)}${abrirBtn(e.tarjeta_id)}</li>`).join('')}</ul>
       <div class="row"><button class="btn g" data-x>Cerrar</button><button class="btn r" data-d>Borrar programación</button><button class="btn" data-s>Enviar</button></div>`);
     sheet.querySelector('[data-v]').onclick = () => dia(f);
     sheet.querySelector('[data-x]').onclick = close;

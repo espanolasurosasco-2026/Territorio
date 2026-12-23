@@ -53,6 +53,8 @@ input:focus{border-color:var(--or);outline:none}
 .map span{color:var(--mut);font-size:15px}
 .maplink{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 18px;border-radius:12px;background:var(--or2);color:var(--or);font-weight:700;text-decoration:none}
 .maplink:hover{background:var(--or3)}
+.who.cons{background:light-dark(#eef1f5,#1c2430);color:var(--mut)}
+td[data-oc]{cursor:pointer}
 .info{margin-top:14px;padding:10px 14px;border-radius:12px;font-size:14px;background:var(--wab);color:var(--wa)}
 .info.lock{background:var(--erb);color:var(--er)}
 .lgpd{margin-top:16px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--wa);background:var(--wab);color:var(--ink);font-size:14px;line-height:1.45}
@@ -165,6 +167,8 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
 
   const enlace = new URLSearchParams(location.search).get('t') || 'demo';
+  // ?ver=1 (desde la Programación): abre en modo consulta, sin tomar la tarjeta
+  let soloVer = new URLSearchParams(location.search).get('ver') === '1';
   // La sesión queda guardada en este aparato: si el publicador cierra y vuelve a abrir el enlace, recupera lo que anotó
   let sesion; try { sesion = localStorage.getItem('ses_' + enlace) || sessionStorage.getItem('ses_' + enlace) || uuid(); localStorage.setItem('ses_' + enlace, sesion); } catch { sesion = uuid(); }
 
@@ -172,7 +176,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
   const rpc = async (fn, args) => {
     if (DEMO) return demo[fn](args);
     const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-      method: 'POST', keepalive: fn === 'tarjeta_liberar' || fn === 'tarjeta_borrador',
+      method: 'POST', keepalive: fn === 'tarjeta_liberar' || fn === 'tarjeta_borrador' || fn === 'tarjeta_pausar',
       // Sirve tanto para la clave nueva (sb_publishable_...) como para la antigua "anon" (eyJ...)
       headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(SUPABASE_KEY.startsWith('eyJ') ? { Authorization: `Bearer ${SUPABASE_KEY}` } : {}) },
       body: JSON.stringify(args)
@@ -215,6 +219,8 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
     },
     tarjeta_liberar: () => null,
     tarjeta_borrador: () => ({ estado: 'ok' }),
+    tarjeta_pausar: () => ({ estado: 'ok' }),
+    tarjeta_continuar: () => ({ estado: 'ok', borrador: null }),
     tarjeta_mantener: () => ({ estado: 'ok' }),
     tarjeta_historial: () => D.envios.slice(0, 6).map(({ id, capitan, fecha }) => ({ id, capitan, fecha })),
     tarjeta_historial_detalle: a => (D.envios.find(e => e.id === a.p_envio)?.items || []).map(i => ({ ...i, vigente: vigente(i.id) })),
@@ -260,20 +266,22 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
       $('bOk').disabled = true;
       try {
         const r = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: nom, p_fecha: fec });
-        if (r.estado === 'en_uso') { S.soloLectura = true; return pantallaTrabajo(); }
+        if (r.estado === 'en_uso') { S.soloLectura = true; pantallaTrabajo(); return avisoEnUso(); }
         if (r.estado !== 'ok') return estadoNoOk(r.estado);
-        S.capitan = nom; S.fecha = fec; ultAct = Date.now(); pantallaTrabajo();
+        S.soloLectura = false; S.capitan = nom; S.fecha = fec; ultAct = Date.now(); pantallaTrabajo();
       } catch (err) { $('eReg').textContent = err.message; $('bOk').disabled = false; }
     });
   };
 
+  // Modo consulta en la pantalla de trabajo: las casillas se ven normales, pero al tocarlas se intenta tomar la tarjeta
+  const consultaTrabajo = () => S.soloLectura && S.vista === 'trabajo';
   const filas = (rows, editable) => rows.map((d, i) => `
     <tr class="${d.vigente === false ? 'off' : ''} ${d.hecho ? 'done' : ''}">
       <td class="dir${editable && S.vista === 'trabajo' ? ' ubi' : ''}" data-u="${i}"><span>${esc(d.direccion)}</span>${editable && S.vista === 'trabajo' ? `<br><button type="button" class="ubtn" data-ub="${i}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Ubicar en el mapa</button>` : ''}</td>
       <td class="nt">${esc(d.nota)}</td>
       <td class="st">${d.status ? `<span class="tag ${esc(d.status)}">${tagTxt[d.status] || ''}</span>` : (d.vigente === false ? '<span class="tag">Ya no está</span>' : '')}</td>
-      <td class="c"><input type="checkbox" class="chk" data-i="${i}" aria-label="Hecho: ${esc(d.direccion)}" ${d.hecho ? 'checked' : ''} ${editable && d.vigente !== false ? '' : 'disabled'}></td>
-      <td class="ob">${editable && d.vigente !== false
+      <td class="c"><input type="checkbox" class="chk" data-i="${i}" aria-label="Hecho: ${esc(d.direccion)}" ${d.hecho ? 'checked' : ''} ${(editable || consultaTrabajo()) && d.vigente !== false ? '' : 'disabled'}></td>
+      <td class="ob"${consultaTrabajo() && d.vigente !== false ? ' data-oc="1"' : ''}>${editable && d.vigente !== false
         ? `<input type="text" data-o="${i}" value="${esc(d.observacion)}" placeholder="Observación" aria-label="Observación: ${esc(d.direccion)}">`
         : esc(d.observacion)}</td>
     </tr>`).join('');
@@ -326,23 +334,29 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
         + (mm ? `<a class="maplink" href="${esc(mm)}" target="_blank" rel="noopener">${pin}Ver mapa de la tarjeta</a>` : '')
       : '<em>Mapa aún no disponible.</em>';
     main.innerHTML = `${demoNote()}
-      <div class="top"><h2>${titulo()}</h2>${ed ? `<span class="who">${esc(S.capitan)} · ${fmt(S.fecha)}</span>` : ''}</div>
+      <div class="top"><h2>${titulo()}</h2>${ed ? `<span class="who">${esc(S.capitan)} · ${fmt(S.fecha)}</span>` : '<span class="who cons">Modo consulta</span>'}</div>
       <div class="map"><span>Acceda al mapa aquí:</span>${mapa}</div>
-      ${S.soloLectura ? '<div class="info lock">Esta tarjeta está siendo utilizada por otro capitán. Puede consultarla, pero no editarla.</div>'
-        : S.data.continuacion ? '<div class="info">Esta tarjeta quedó incompleta. Continúe desde donde la dejó el capitán anterior.</div>' : ''}
+      ${!ed ? '' : S.data.continuacion ? '<div class="info">Esta tarjeta quedó incompleta. Continúe desde donde la dejó el capitán anterior.</div>' : ''}
       <div class="lgpd" role="note"><b>⚠️ ¡ATENCIÓN, PUBLICADOR! ⚠️</b>
         <p>De conformidad con la Ley General de Protección de Datos (LGPD nº 13.709/2018), no debemos registrar información personal que permita identificar o caracterizar directamente a las personas.</p>
         <p>Por ello, evite anotar datos personales como nacionalidad, edad, sexo u otra información de esta naturaleza.</p>
         <p>¡Agradecemos su atención y colaboración!</p></div>
       <div class="prog" id="prog"><span></span><div class="bar"><i></i></div></div>
       ${tabla(S.rows, ed)}`;
-    enlazar(S.rows, () => { progreso(); guardarBorrador(); }, () => guardarBorrador(1500)); progreso();
+    if (ed) enlazar(S.rows, () => { progreso(); guardarBorrador(); }, () => guardarBorrador(1500));
+    else {
+      enlazar(S.rows);   // solo "Ubicar en el mapa"
+      // Al intentar editar: si nadie la está usando, se toma la tarjeta; si alguien la usa, aparece el aviso
+      main.querySelectorAll('.chk').forEach(c => c.addEventListener('click', e => { e.preventDefault(); intentarEditar(); }));
+      main.querySelectorAll('[data-oc]').forEach(td => td.addEventListener('click', () => intentarEditar()));
+    }
+    progreso();
     nav.classList.remove('hide');
     $('nSend').classList.toggle('hide', !ed);
     $('nHist').classList.remove('on');
   };
 
-  const volverDeHist = () => S.desde === 'registro' ? pantallaRegistro() : pantallaTrabajo();
+  const volverDeHist = () => S.desde === 'registro' ? pantallaRegistro() : S.desde === 'continuar' && S.data?.borrador ? pantallaContinuar(S.data) : pantallaTrabajo();
   const pantallaHistorial = async () => {
     if (S.vista !== 'historial') S.desde = S.vista;
     S.vista = 'historial';
@@ -425,19 +439,11 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 
   $('nHist').addEventListener('click', () => pantallaHistorial().catch(err => alertar(err.message)));
 
-  // Al cerrar la página sin enviar, la tarjeta se libera
   let enviado = false;
-  // Si no anotó nada, la tarjeta se libera; si anotó algo, queda guardado y se envía solo al vencer el tiempo
-  addEventListener('pagehide', () => {
-    if (enviado || !S.capitan || S.soloLectura || DEMO || expirada) return;
-    if (hayCambios()) rpc('tarjeta_borrador', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha, p_items: itemsAct() }).catch(() => {});
-    else rpc('tarjeta_liberar', { p_enlace: enlace, p_sesion: sesion }).catch(() => {});
-  });
-
   // ---------- Inactividad: 1 hora sin actividad. Cada toque, marca o anotación renueva el tiempo ----------
   const INACTIVO_MS = 60 * 60 * 1000;
   let expirada = false, ultAct = Date.now(), ultPing = Date.now();
-  const activa = () => S.capitan && !S.soloLectura && !enviado && !expirada;
+  const activa = () => S.capitan && !S.soloLectura && !enviado && !expirada && !pausada;
   ['pointerdown', 'keydown', 'input', 'scroll'].forEach(ev => addEventListener(ev, () => { ultAct = Date.now(); }, { passive: true, capture: true }));
   const expirar = async () => {
     if (expirada) return;
@@ -460,10 +466,122 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
     }
   };
   setInterval(revisar, 60 * 1000);
+
+  // ---------- Carga de datos ----------
+  const cargar = r => { S.data = r; S.rows = r.direcciones.map(d => ({ ...d })); S.inicial = JSON.stringify(itemsAct()); };
+  const aplicar = b => (b?.items || []).forEach(x => { const d = S.rows.find(y => y.id === x.id); if (d) { d.hecho = !!x.hecho; d.observacion = x.observacion || ''; } });
+  const hora = ts => { try { return new Date(ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+
+  // ---------- Modo consulta: se ve la tarjeta (con lo que está anotando quien la usa), sin tomarla ----------
+  const modoConsulta = r => {
+    S.soloLectura = true;
+    if (r.borrador) aplicar(r.borrador);
+    pantallaTrabajo();
+  };
+  const refrescarConsulta = async () => {
+    if (!(S.soloLectura && S.vista === 'trabajo') || document.visibilityState !== 'visible' || document.querySelector('.dlg.open')) return;
+    try {
+      const r = await rpc('tarjeta_abrir', { p_enlace: enlace, p_sesion: sesion });
+      if (r.estado !== 'ok' && r.estado !== 'en_uso') return;
+      const antes = JSON.stringify(itemsAct());
+      cargar(r); if (r.borrador) aplicar(r.borrador);
+      if (JSON.stringify(itemsAct()) !== antes && S.vista === 'trabajo') pantallaTrabajo();
+    } catch {}
+  };
+  setInterval(refrescarConsulta, 30 * 1000);
+
+  // Aviso: solo aparece al intentar editar una tarjeta que otra persona está usando
+  const dlgA = document.createElement('div'); dlgA.className = 'dlg'; dlgA.setAttribute('role', 'alertdialog'); dlgA.setAttribute('aria-modal', 'true');
+  document.body.appendChild(dlgA);
+  dlgA.addEventListener('click', e => { if (e.target === dlgA) dlgA.classList.remove('open'); });
+  const avisoEnUso = () => {
+    dlgA.innerHTML = `<div class="sheet"><h3>Esta tarjeta ya está siendo trabajada</h3>
+      <p>Otro capitán la está usando en este momento. Puede consultarla, pero no editarla. Cuando él salga de la página, podrá continuarla.</p>
+      <div class="row"><button class="btn" id="aOk">Entendido</button></div></div>`;
+    dlgA.classList.add('open'); $('aOk').onclick = () => dlgA.classList.remove('open'); $('aOk').focus();
+  };
+
+  // ---------- Tomar la tarjeta ----------
+  // Ronda nueva o sin borrador: se pide nombre y fecha (o se continúa con el capitán ya asignado)
+  const empezar = async r => {
+    if (!r.capitan) return pantallaRegistro();
+    const g = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: r.capitan, p_fecha: hoy() });
+    if (g.estado === 'en_uso') { modoConsulta(r); return avisoEnUso(); }
+    if (g.estado !== 'ok') return estadoNoOk(g.estado);
+    S.soloLectura = false; S.capitan = r.capitan; S.fecha = hoy(); ultAct = ultPing = Date.now(); pantallaTrabajo();
+  };
+  // "Continuar la tarjeta": sigue desde lo que quedó anotado (de esta persona o de otra)
+  const continuarBorrador = async r => {
+    const c = await rpc('tarjeta_continuar', { p_enlace: enlace, p_sesion: sesion });
+    if (c.estado === 'en_uso') { modoConsulta(r); return avisoEnUso(); }
+    if (c.estado !== 'ok') return estadoNoOk(c.estado);
+    const b = c.borrador || r.borrador;
+    soloVer = false; S.soloLectura = false; aplicar(b);
+    S.capitan = b?.capitan || r.capitan || ''; S.fecha = b?.fecha || hoy(); ultAct = ultPing = Date.now();
+    if (!S.capitan) return pantallaRegistro();
+    pantallaTrabajo();
+  };
+  // Desde el modo consulta, al tocar una casilla u observación
+  let tomando = false;
+  const intentarEditar = async () => {
+    if (tomando) return; tomando = true;
+    try {
+      const r = await rpc('tarjeta_abrir', { p_enlace: enlace, p_sesion: sesion });
+      if (r.estado === 'en_uso') { cargar(r); modoConsulta(r); return avisoEnUso(); }
+      if (r.estado !== 'ok') return estadoNoOk(r.estado);
+      soloVer = false; S.soloLectura = false; cargar(r);
+      if (r.borrador) await continuarBorrador(r); else await empezar(r);
+    } catch (err) { alertar(err.message); } finally { tomando = false; }
+  };
+
+  const pantallaContinuar = r => {
+    const b = r.borrador, h = (b.items || []).filter(x => x.hecho).length;
+    nav.classList.add('hide'); S.vista = 'continuar';
+    main.innerHTML = `${demoNote()}<h2>${titulo()}</h2>
+      <div class="msg">${icon('<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>')}<h2>Tarjeta en pausa</h2>
+        <p>${esc(b.capitan)} empezó esta tarjeta el ${fmt(b.fecha)} y marcó ${h} de ${S.rows.length} direcciones. Puede continuar desde donde quedó.${r.borrador_hasta ? `<br><small>Si nadie la continúa, lo anotado se enviará automáticamente a las ${hora(r.borrador_hasta)}.</small>` : ''}</p></div>
+      <div class="acts" style="justify-content:center;flex-wrap:wrap"><button class="btn" id="bCont">Continuar la tarjeta</button><button class="btn ghost" id="bVer">Solo consultar</button></div>`;
+    $('bCont').addEventListener('click', async () => { $('bCont').disabled = true; try { await continuarBorrador(r); } catch (err) { alertar(err.message); $('bCont').disabled = false; } });
+    $('bVer').addEventListener('click', () => modoConsulta(r));
+  };
+
+  // ---------- Pausa: al salir de la página, lo anotado queda guardado y la tarjeta queda libre ----------
+  let pausada = false, pausaConCambios = false;
+  const pausar = () => {
+    if (!activa() || DEMO) return;
+    clearTimeout(tBorr);
+    pausada = true; pausaConCambios = hayCambios();
+    rpc('tarjeta_pausar', { p_enlace: enlace, p_sesion: sesion, p_capitan: S.capitan, p_fecha: S.fecha, p_items: pausaConCambios ? itemsAct() : null }).catch(() => {});
+  };
+  // Al volver a la página, se retoma la tarjeta (si nadie la tomó mientras tanto)
+  const reanudar = async () => {
+    let r; try { r = await rpc('tarjeta_abrir', { p_enlace: enlace, p_sesion: sesion }); } catch { return setTimeout(() => { if (pausada && document.visibilityState === 'visible') reanudar(); }, 5000); }
+    if (!pausada) return;
+    if (r.estado !== 'ok' && r.estado !== 'en_uso') { pausada = false; return estadoNoOk(r.estado); }
+    if (r.estado === 'en_uso') { pausada = false; cargar(r); modoConsulta(r); return avisoEnUso(); }
+    const mio = JSON.stringify(itemsAct());
+    if (pausaConCambios && !r.borrador) {   // mientras estaba fuera, lo anotado ya se envió (pasó 1 hora u otra persona lo envió)
+      pausada = false; enviado = true;
+      return mensaje('', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'Información ya enviada',
+        'Mientras estaba fuera de la página, lo anotado se envió. Abra la tarjeta de nuevo para ver cómo quedó.<br><br><button class="btn" onclick="location.reload()">Abrir de nuevo</button>');
+    }
+    const c = await rpc('tarjeta_continuar', { p_enlace: enlace, p_sesion: sesion }).catch(() => null);
+    if (!c) return setTimeout(() => { if (pausada && document.visibilityState === 'visible') reanudar(); }, 5000);
+    pausada = false;
+    if (c.estado === 'en_uso') { cargar(r); modoConsulta(r); return avisoEnUso(); }
+    if (c.estado !== 'ok') return estadoNoOk(c.estado);
+    ultAct = ultPing = Date.now();
+    const b = c.borrador;
+    const antes = S.inicial;
+    cargar(r); if (b) { aplicar(b); S.capitan = b.capitan || S.capitan; S.fecha = b.fecha || S.fecha; }
+    // Solo se redibuja si algo cambió mientras estaba fuera
+    if (JSON.stringify(itemsAct()) !== mio || S.inicial !== antes) { if (S.vista === 'trabajo') pantallaTrabajo(); }
+  };
+  addEventListener('pagehide', pausar);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !activa()) return;
-    if (Date.now() - ultAct > INACTIVO_MS) expirar();   // volvió después de más de 1 hora
-    else { ultAct = Date.now(); revisar(); }
+    if (document.visibilityState === 'hidden') return pausar();
+    if (pausada) reanudar();
+    else if (S.soloLectura) refrescarConsulta();
   });
 
   // ---------- Inicio ----------
@@ -473,26 +591,11 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
       const r = await rpc('tarjeta_abrir', { p_enlace: enlace, p_sesion: sesion });
       $('cong').textContent = r.congregacion || '';
       if (r.estado !== 'ok' && r.estado !== 'en_uso') return estadoNoOk(r.estado);
-      S.data = r; S.rows = r.direcciones.map(d => ({ ...d }));
-      S.inicial = JSON.stringify(itemsAct());
-      // Borrador de esta misma sesión (cerró la página sin enviar): se recupera lo anotado
-      if (r.estado === 'ok' && r.borrador) {
-        const b = r.borrador;
-        (b.items || []).forEach(x => { const d = S.rows.find(y => y.id === x.id); if (d) { d.hecho = !!x.hecho; d.observacion = x.observacion || ''; } });
-        S.capitan = b.capitan; S.fecha = b.fecha; ultAct = Date.now();
-        document.title = `Territorio · Tarjeta ${r.tarjeta.numero}`;
-        return pantallaTrabajo();
-      }
+      cargar(r);
       document.title = `Territorio · Tarjeta ${r.tarjeta.numero}`;
-      if (r.estado === 'en_uso') { S.soloLectura = true; pantallaTrabajo(); }
-      else if (r.capitan) {
-        // Ronda ya iniciada: se continúa sin pedir nombre y fecha
-        const g = await rpc('tarjeta_registrar', { p_enlace: enlace, p_sesion: sesion, p_capitan: r.capitan, p_fecha: hoy() });
-        if (g.estado === 'en_uso') { S.soloLectura = true; return pantallaTrabajo(); }
-        if (g.estado !== 'ok') return estadoNoOk(g.estado);
-        S.capitan = r.capitan; S.fecha = hoy(); pantallaTrabajo();
-      }
-      else pantallaRegistro();
+      if (r.estado === 'en_uso' || soloVer) return modoConsulta(r);   // alguien la está usando, o se abrió para consultar
+      if (r.borrador) return pantallaContinuar(r);                      // quedó en pausa: opción "Continuar la tarjeta"
+      await empezar(r);
     } catch (err) {
       mensaje('', '<path d="M1 1l22 22M16.7 16.7A8 8 0 0 1 5 12M9 5a8 8 0 0 1 10 7"/>', 'Sin conexión', 'No se pudo cargar la tarjeta. Revise su conexión a internet e inténtelo de nuevo.');
     }
