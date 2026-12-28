@@ -20,7 +20,7 @@
 --line:light-dark(#e3e8ef,#2a3442);--card:light-dark(#ffffff,#161d27);--soft:light-dark(#f6f9fc,#131a23);
 --ok:light-dark(#1f8a4c,#6fd39a);--okb:light-dark(#e3f6ea,#173523);
 --wa:light-dark(#8a6400,#f0cc6a);--wab:light-dark(#fff5d6,#3a3014);
---nq:light-dark(#b8410a,#ff9a5c);--nqb:light-dark(#ffe6d6,#45230f);
+--nq:light-dark(#6d28d9,#c4b5fd);--nqb:light-dark(#ede9fe,#2e1065);
 --er:light-dark(#b42318,#ff8a80);--erb:light-dark(#fdecea,#3d1c19)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -1063,7 +1063,7 @@ body.pdf-datos #lmap{width:265mm!important;height:125mm!important;max-width:none
     cargando();
     const [dirs, tjs, pts0] = await Promise.all([q(sb.from('direcciones_lista').select('*')), cargarTarjetas(), q(sb.from('puntos_encuentro').select('*').order('nombre'))]);
     const cnt = s => dirs.filter(d => d.status === s).length, tot = dirs.length || 1;
-    const st = [['confirmado','#1f9d55'],['no_confirmado','#e0a200'],['no_quiere_visitas','#c2410c'],['sacado','#d92d20']].map(([s, c]) => ({ s, c, n: cnt(s) }));
+    const st = [['confirmado','#1f9d55'],['no_confirmado','#e0a200'],['no_quiere_visitas','#7c3aed'],['sacado','#d92d20']].map(([s, c]) => ({ s, c, n: cnt(s) }));
     let a = 0; const arcs = st.map(x => { const r = 60, L = 2 * Math.PI * r, len = x.n / tot * L, el = `<circle r="${r}" cx="85" cy="85" fill="none" stroke="${x.c}" stroke-width="26" stroke-dasharray="${len} ${L - len}" stroke-dashoffset="${-a}" transform="rotate(-90 85 85)"/>`; a += len; return el; }).join('');
     const per = tjs.map(t => ({ n: t.numero, c: dirs.filter(d => d.tarjeta_id === t.id && d.status !== 'sacado').length }));
     const mx = Math.max(1, ...per.map(p => p.c));
