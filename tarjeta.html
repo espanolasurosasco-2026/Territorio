@@ -559,7 +559,6 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
     if (!pausada) return;
     if (r.estado !== 'ok' && r.estado !== 'en_uso') { pausada = false; return estadoNoOk(r.estado); }
     if (r.estado === 'en_uso') { pausada = false; cargar(r); modoConsulta(r); return avisoEnUso(); }
-    const mio = JSON.stringify(itemsAct());
     if (pausaConCambios && !r.borrador) {   // mientras estaba fuera, lo anotado ya se envió (pasó 1 hora u otra persona lo envió)
       pausada = false; enviado = true;
       return mensaje('', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'Información ya enviada',
@@ -572,10 +571,10 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
     if (c.estado !== 'ok') return estadoNoOk(c.estado);
     ultAct = ultPing = Date.now();
     const b = c.borrador;
-    const antes = S.inicial;
     cargar(r); if (b) { aplicar(b); S.capitan = b.capitan || S.capitan; S.fecha = b.fecha || S.fecha; }
-    // Solo se redibuja si algo cambió mientras estaba fuera
-    if (JSON.stringify(itemsAct()) !== mio || S.inicial !== antes) { if (S.vista === 'trabajo') pantallaTrabajo(); }
+    // Se redibuja siempre: cargar() crea una lista nueva y las casillas en pantalla deben apuntar a ella
+    // (si no, lo que se marca después no se guarda ni se envía)
+    if (S.vista === 'trabajo') pantallaTrabajo();
   };
   addEventListener('pagehide', pausar);
   document.addEventListener('visibilitychange', () => {
